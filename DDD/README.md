@@ -934,8 +934,8 @@ the event type and the occurrence in Orders and in Payments; its certificate of
 85 claims holds.
 
 Next step 17, the full version of the Context Mapper import, is complete.
-`cml_import.py` in csd-editor (67d3924, on `main` since 2026-11-17, not yet on
-the A52) makes value objects without references record types
+`cml_import.py` in csd-editor (67d3924, on `main` since 2026-11-17 and on the
+A52) makes value objects without references record types
 of the list of value types: those that are not roots, not abstract and in no
 hierarchy, whose fields are single attributes of types that are not records. A
 field of that type is an attribute, and a collection of it an intermediate entity
@@ -953,8 +953,15 @@ without fields is now checked: its entity type is not a value object
 The 55 example models of Context Mapper, imported again, have 37 record types and
 41 event types, 7 of them published (30 of the 45 domain events have no field);
 they hold 213 of their 218 results, as before, and the 5 that fail are the
-aggregate-boundary problems of two models. The `csd-check` on the A52 is still
-the one of step 13.
+aggregate-boundary problems of two models. The `csd-check` on the A52 reads
+`csd-ddd/2` (csd 14c93d1 or later): the deploy checks the example map of that
+format with it.
+
+csd-editor b6afc25 (on `main` since 2026-11-30, on the A52 by 2026-12-07) keeps
+the `.cml` source of an imported model and edits it: each pause in typing imports
+it again and checks the result with `csd-check`, problems are marked at the lines
+they come from, fixes are edits of the text, and changes made in the cards of a
+declared bounded context are written into it (`CML-EDITOR.md` in csd-editor).
 
 ## Next steps
 
@@ -1680,7 +1687,9 @@ Design review after step 9 (2026-11-04), for items 10 to 17:
 - Context Mapper: `csd-editor` is where models live. A `.cml` file is imported
   once per model, and the import reports what it drops or guesses; there is no
   export to Context Mapper. Each adaptation of csd is judged by what csd needs,
-  not by parity with Context Mapper.
+  not by parity with Context Mapper. Since csd-editor b6afc25 (2026-11-30), a
+  model imported from Context Mapper keeps its `.cml` source and is changed
+  through it (Status, after step 17); a model without a source has no export.
 - References: total functions. Optional and many-valued references are
   intermediate entity types; keys give "at most one" and "no duplicates". An
   optional flag on references can follow as notation over a link with the key
