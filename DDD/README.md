@@ -963,6 +963,17 @@ it again and checks the result with `csd-check`, problems are marked at the line
 they come from, fixes are edits of the text, and changes made in the cards of a
 declared bounded context are written into it (`CML-EDITOR.md` in csd-editor).
 
+Descriptions: the exchange format carries an optional `doc` on contexts, arrows,
+event types, entries of the list of value types, references, attributes and the
+fields of records, and a schema's `entityDocs` for its entity types (`Json.lean`).
+The readers ignore them: `Examples/Exchange.lean` reads a map with descriptions as
+the same map without them, and `julia/test` does the same for schemas,
+translations and the list of value types. csd-editor cbdbd76 (branch
+`claude/descriptions`) writes them in its cards and its text view, and checks
+that the real `csd-check` gives a map with a description on every object the
+report of the same map without them; it is phase 1 of the design of models as
+the reference of the architecture of software (`MCP.md` in csd-editor).
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
