@@ -968,8 +968,8 @@ event types, entries of the list of value types, references, attributes and the
 fields of records, and a schema's `entityDocs` for its entity types (`Json.lean`).
 The readers ignore them: `Examples/Exchange.lean` reads a map with descriptions as
 the same map without them, and `julia/test` does the same for schemas,
-translations and the list of value types. csd-editor cbdbd76 (branch
-`claude/descriptions`) writes them in its cards and its text view, and checks
+translations and the list of value types. csd-editor cbdbd76 (on `main` since
+2026-12-08) writes them in its cards and its text view, and checks
 that the real `csd-check` gives a map with a description on every object the
 report of the same map without them; it is phase 1 of the design of models as
 the reference of the architecture of software (`MCP.md` in csd-editor).
