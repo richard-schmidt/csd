@@ -51,7 +51,9 @@ side passes them on as claims, and Lean checks them with `Schema.pathEqV`.
 
 The round trips through JSON text are tested with `#guard`: schemas,
 translations, the map, and finite states of the Customers kernel and of the
-sample.
+sample. The readers ignore descriptions: `describedMap`, a map document with a
+description on each element that can carry one, reads as the same map as
+`plainMap`, the same document without them.
 -/
 
 set_option linter.hashCommand false
@@ -185,6 +187,83 @@ def roundTrip {α : Type} [DecidableEq α] (enc : α → Json) (dec : Json → E
 #guard roundTrip MapDoc.toJson MapDoc.fromJson map
 #guard roundTrip EventType.toJson EventType.fromJson orderPlaced
 #guard roundTrip Schema.toJson Schema.fromJson Gluing.shipping₂
+
+/-! ## Descriptions
+
+A description is an optional `doc`, a string, on a context, an arrow, an event type,
+an entry of the list of value types, a reference, an attribute and a field of a
+record; the descriptions of the entity types of a schema are its `entityDocs`, from
+the name of an entity type to its description. The readers ignore them, as they
+ignore every key the format does not list. -/
+
+/-- A map document with a description on each element that can carry one. -/
+def describedMap : String :=
+  "{\"format\": \"csd-ddd/2\", \"kind\": \"map\"," ++
+  " \"valueTypes\": [{\"name\": \"OrderStatus\", \"values\": [\"placed\", \"paid\"]," ++
+  " \"doc\": \"Where an order stands.\"}, {\"name\": \"Money\", \"base\": \"decimal\"," ++
+  " \"doc\": \"An amount in francs.\"}, {\"name\": \"Address\"," ++
+  " \"fields\": [{\"name\": \"street\", \"type\": \"string\"," ++
+  " \"doc\": \"Street and number.\"}], \"doc\": \"Where a parcel goes.\"}," ++
+  " {\"name\": \"isOpen\", \"from\": {\"named\": \"OrderStatus\"}, \"to\": \"bool\"," ++
+  " \"rows\": [[\"placed\", \"true\"], [\"paid\", \"false\"]]," ++
+  " \"doc\": \"Whether an order can change.\"}], \"contexts\": [{\"name\": \"Orders\"," ++
+  " \"kernel\": false, \"doc\": \"Orders and who placed them.\"," ++
+  " \"schema\": {\"entities\": [\"Order\", \"Customer\"]," ++
+  " \"entityDocs\": {\"Order\": \"An order placed by a customer.\"," ++
+  " \"Customer\": \"Who places orders.\"}, \"references\": [{\"name\": \"Order.customer\"," ++
+  " \"target\": \"Customer\", \"doc\": \"Who placed it.\"}]," ++
+  " \"attributes\": [{\"name\": \"Order.total\", \"type\": {\"named\": \"Money\"}," ++
+  " \"doc\": \"What it costs.\"}, {\"name\": \"Order.status\"," ++
+  " \"type\": {\"named\": \"OrderStatus\"}}], \"equations\": []," ++
+  " \"aggregates\": [{\"root\": \"Order\", \"members\": []}, {\"root\": \"Customer\"," ++
+  " \"members\": []}], \"valueObjects\": [], \"keys\": [], \"subtypes\": []}}," ++
+  " {\"name\": \"OrdersPL\", \"kernel\": false, \"doc\": \"What Orders publishes.\"," ++
+  " \"schema\": {\"entities\": [\"Order\"], \"entityDocs\": {\"Order\": \"An order," ++
+  " as published.\"}, \"references\": [], \"attributes\": [{\"name\": \"Order.total\"," ++
+  " \"type\": \"decimal\", \"doc\": \"What it costs.\"}], \"equations\": []," ++
+  " \"aggregates\": [{\"root\": \"Order\", \"members\": []}], \"valueObjects\": []," ++
+  " \"keys\": [], \"subtypes\": []}, \"events\": [{\"name\": \"OrderPlaced\"," ++
+  " \"doc\": \"An order was placed.\", \"references\": [{\"name\": \"order\"," ++
+  " \"target\": \"Order\", \"doc\": \"The order placed.\"}]," ++
+  " \"attributes\": [{\"name\": \"at\", \"type\": \"timestamp\", \"doc\": \"When.\"}]}]}]," ++
+  " \"arrows\": [{\"name\": \"publish\", \"source\": \"OrdersPL\", \"target\": \"Orders\"," ++
+  " \"publishes\": true, \"doc\": \"Orders publishes its orders.\"," ++
+  " \"translation\": {\"entities\": [{\"source\": \"Order\", \"target\": \"Order\"}]," ++
+  " \"generators\": [{\"name\": \"Order.total\", \"path\": [\"total\", \"decimal\"]}]}}]," ++
+  " \"routeEquations\": []}"
+
+/-- `describedMap` without its descriptions. -/
+def plainMap : String :=
+  "{\"format\": \"csd-ddd/2\", \"kind\": \"map\"," ++
+  " \"valueTypes\": [{\"name\": \"OrderStatus\", \"values\": [\"placed\", \"paid\"]}," ++
+  " {\"name\": \"Money\", \"base\": \"decimal\"}, {\"name\": \"Address\"," ++
+  " \"fields\": [{\"name\": \"street\", \"type\": \"string\"}]}, {\"name\": \"isOpen\"," ++
+  " \"from\": {\"named\": \"OrderStatus\"}, \"to\": \"bool\", \"rows\": [[\"placed\"," ++
+  " \"true\"], [\"paid\", \"false\"]]}], \"contexts\": [{\"name\": \"Orders\"," ++
+  " \"kernel\": false, \"schema\": {\"entities\": [\"Order\", \"Customer\"]," ++
+  " \"references\": [{\"name\": \"Order.customer\", \"target\": \"Customer\"}]," ++
+  " \"attributes\": [{\"name\": \"Order.total\", \"type\": {\"named\": \"Money\"}}," ++
+  " {\"name\": \"Order.status\", \"type\": {\"named\": \"OrderStatus\"}}]," ++
+  " \"equations\": [], \"aggregates\": [{\"root\": \"Order\", \"members\": []}," ++
+  " {\"root\": \"Customer\", \"members\": []}], \"valueObjects\": [], \"keys\": []," ++
+  " \"subtypes\": []}}, {\"name\": \"OrdersPL\", \"kernel\": false," ++
+  " \"schema\": {\"entities\": [\"Order\"], \"references\": []," ++
+  " \"attributes\": [{\"name\": \"Order.total\", \"type\": \"decimal\"}]," ++
+  " \"equations\": [], \"aggregates\": [{\"root\": \"Order\", \"members\": []}]," ++
+  " \"valueObjects\": [], \"keys\": [], \"subtypes\": []}," ++
+  " \"events\": [{\"name\": \"OrderPlaced\", \"references\": [{\"name\": \"order\"," ++
+  " \"target\": \"Order\"}], \"attributes\": [{\"name\": \"at\"," ++
+  " \"type\": \"timestamp\"}]}]}], \"arrows\": [{\"name\": \"publish\"," ++
+  " \"source\": \"OrdersPL\", \"target\": \"Orders\", \"publishes\": true," ++
+  " \"translation\": {\"entities\": [{\"source\": \"Order\", \"target\": \"Order\"}]," ++
+  " \"generators\": [{\"name\": \"Order.total\", \"path\": [\"total\", \"decimal\"]}]}}]," ++
+  " \"routeEquations\": []}"
+
+#guard match Json.parse describedMap >>= MapDoc.fromJson,
+    Json.parse plainMap >>= MapDoc.fromJson with
+  | .ok a, .ok b => decide (a = b) && a.contexts.length == 2 && a.events.length == 1 &&
+      a.published == ["publish"] && a.valueTypes.tables.length == 1
+  | _, _ => false
 
 /-- A finite state of the Customers kernel: two customers at one address. -/
 def customersState : FinState LitK where

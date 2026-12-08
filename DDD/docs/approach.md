@@ -981,7 +981,10 @@ contexts with the event types they publish, named arrows, kernel flags, the arro
 marked as publishing and route equations; finite states, with literal values (`Lit`: integers, text and
 booleans); and homomorphisms. Version 2 adds translations that convert, the
 publishing mark, event types, and the claims `keysKept`, `agreement`,
-`conformance`, `normalForm`, `eventType` and `occurrence`. Reading back what was written gives the same data
+`conformance`, `normalForm`, `eventType` and `occurrence`. Descriptions, an
+optional `doc` on contexts, arrows, event types, value types and fields and the
+`entityDocs` of a schema, are for the people and programs that read a model; the
+readers ignore them. Reading back what was written gives the same data
 for every schema whose entity type names contain no dot, and likewise for the
 other kinds. `Examples/Exchange.lean` tests the round trips through JSON text on
 the examples, and `julia/test` tests them on the Julia side.

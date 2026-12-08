@@ -64,6 +64,26 @@ end
   @test_throws ErrorException apply_lit(L, "int", ["date"], 3)
 end
 
+# The map with a description on every object, as `doc` and `entityDocs`: the readers
+# ignore them, so reading it gives what reading the map gives.
+described(x::AbstractDict) = merge(Dict{String,Any}(String(k) => described(v) for (k, v) in x),
+  Dict{String,Any}("doc" => "A description.", "entityDocs" => Dict{String,Any}("Order" => "An order.")))
+described(x::AbstractVector) = Any[described(v) for v in x]
+described(x) = x
+
+@testset "descriptions" begin
+  m = described(plain(ws["map"]))
+  @test m["contexts"][1]["schema"]["doc"] == "A description."
+  for (c, d) in zip(ws["map"]["contexts"], m["contexts"])
+    @test roundtrip(write_schema, read_schema, d["schema"]) == plain(c["schema"])
+  end
+  for (a, d) in zip(ws["map"]["arrows"], m["arrows"])
+    @test roundtrip(write_translation, read_translation, d["translation"]) ==
+      plain(a["translation"])
+  end
+  @test repr(read_types(m["valueTypes"])) == repr(read_types(ws["map"]["valueTypes"]))
+end
+
 @testset "states" begin
   cert = JSON3.read(read(joinpath(@__DIR__, "..", "out", "certificate.json"), String))
   for x in cert["states"]

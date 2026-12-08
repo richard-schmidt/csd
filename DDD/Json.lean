@@ -43,6 +43,12 @@ refuses a document of version 2 instead of reporting its arrows as invalid.
   them in normal form (`DDD.Literals`), and the readers of certificates and of
   context map documents apply it.
 - A homomorphism of finite states: `components` (`type`, `column`).
+- Descriptions: an optional `doc`, a string, on a context, an arrow, an event
+  type, an entry of the list of value types, a reference, an attribute and a
+  field of a record; a schema's `entityDocs` maps the name of an entity type to
+  its description. The readers ignore them, as every key not listed here, and the
+  writers write none; `Examples/Exchange.lean` reads a map with descriptions as
+  the same map without them.
 
 `Schema.fromJson (Schema.toJson S) = .ok S` for every schema whose entity type
 names contain no dot, and likewise for the other kinds; `Examples/Json.lean`
