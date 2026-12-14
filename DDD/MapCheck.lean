@@ -24,6 +24,10 @@ The conditions, each a check on the document:
   (`checkRouteEqn`).
 
 `MapDoc.check` is the conjunction of these with the check of the certificate.
+The report and `csd-check` add `checkIncludes`: every arrow that includes its
+source (`Includes.lean`) is the empty translation, so that the target holds the
+declarations of the source under their names. A document is a context map
+without it, on its full schemas; it states what an arrow that includes means.
 
 - `MapDoc.Ctx` is the type of the contexts of a document, a quiver with the
   arrows of the document.
@@ -36,10 +40,10 @@ The conditions, each a check on the document:
 
 `MapDoc.report` is the report of a document for `csd-check --json`: the list of
 value types, each context with the problems of its schema and of the event types
-it publishes, each arrow with the problems of its claims and of its kernel and
-publishing conditions, and the map with the problems of its names, cycles and route
-equations. An event type whose context the document does not have is a problem of
-the map.
+it publishes, each arrow with the problems of its claims and of its kernel,
+including and publishing conditions, and the map with the problems of its names,
+cycles and route equations. An event type whose context the document does not
+have is a problem of the map.
 -/
 
 namespace DDD
@@ -68,6 +72,12 @@ def checkNames : Bool := decide M.names.Nodup && decide (M.arrows.map (·.1)).No
 def kernelOk (a : Arrow) : Bool := !M.isKernel a.2.1 || decide (a.2.2.2 = {})
 
 def checkKernels : Bool := M.arrows.all M.kernelOk
+
+/-- An arrow that includes its source is the empty translation. -/
+def includeOk (a : Arrow) : Bool := !M.included.contains a.1 || decide (a.2.2.2 = {})
+
+/-- Every arrow that includes its source is the empty translation. -/
+def checkIncludes : Bool := M.arrows.all M.includeOk
 
 /-- An arrow marked as publishing keeps the entity types of its source apart and
 sends them to roots of its target. -/
@@ -275,6 +285,13 @@ def kernelProblems (a : Arrow) : List Json :=
       s!"{a.2.1} is a shared kernel, so the arrow {a.1} out of it must keep every name: its \
         translation lists images"]
 
+/-- The problem of an arrow that includes its source and translates. -/
+def includeProblems (a : Arrow) : List Json :=
+  if M.includeOk a then [] else
+    [problemJson "includeTranslation" [("arrow", .str a.1), ("source", .str a.2.1)]
+      s!"{a.2.2.1} includes {a.2.1} along the arrow {a.1}, so it holds the declarations of \
+        {a.2.1} under their names: the translation of the arrow must list no image"]
+
 /-- The problems of a publishing arrow: entity types of its source that go to the
 same entity type, and entity types that go to a member of an aggregate. -/
 def publishProblems (a : Arrow) : List Json :=
@@ -330,6 +347,8 @@ def conditions : List (String × Bool × List Json) :=
   [("the names of the contexts and of the arrows are distinct", M.checkNames, M.nameProblems),
    ("every arrow out of a shared kernel keeps names", M.checkKernels,
      M.arrows.flatMap M.kernelProblems),
+   ("every arrow that includes its source keeps names", M.checkIncludes,
+     M.arrows.flatMap M.includeProblems),
    ("every published language keeps its entity types apart and goes to roots", M.checkPublished,
      M.arrows.flatMap M.publishProblems),
    ("the map has no cycle", M.checkAcyclic, M.cycleProblems),
@@ -341,8 +360,9 @@ def mapOk : Bool :=
 
 /-- The report of a context map document: the list of value types, each context
 with the problems of its well-formedness and of its value types, each arrow with
-the problems of its claims and of its kernel and publishing conditions, and the
-map with the problems of its names, cycles and route equations. -/
+the problems of its claims and of its kernel, including and publishing
+conditions, and the map with the problems of its names, cycles and route
+equations. -/
 def report : Json :=
   let c := M.certificate
   let (typesOk, typeProblems) := c.result .valueTypes
@@ -359,9 +379,9 @@ def report : Json :=
     let (ok₁, ps₁) := c.result (.translation a.2.1 a.2.2.1 a.2.2.2)
     let (ok₂, ps₂) := c.result (.keysKept a.2.1 a.2.2.1 a.2.2.2)
     Json.mkObj [("name", .str a.1), ("source", .str a.2.1), ("target", .str a.2.2.1),
-      ("ok", .bool (ok₁ && ok₂ && M.kernelOk a && M.publishOk a)),
+      ("ok", .bool (ok₁ && ok₂ && M.kernelOk a && M.includeOk a && M.publishOk a)),
       ("problems", Json.arr (ps₁ ++ (ps₂.filter fun p => !ps₁.contains p) ++
-        M.kernelProblems a ++ M.publishProblems a).toArray)]
+        M.kernelProblems a ++ M.includeProblems a ++ M.publishProblems a).toArray)]
   let map := Json.mkObj [("ok", .bool M.mapOk),
     ("problems", Json.arr (M.nameProblems ++ M.cycleProblems ++ M.routeProblems ++
       M.eventProblems).toArray)]

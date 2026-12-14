@@ -1,5 +1,6 @@
 import DDD.Certificate
 import DDD.Problems
+import DDD.Includes
 
 /-!
 # Reports
@@ -503,18 +504,21 @@ namespace MapDoc
 
 variable (M : MapDoc)
 
-/-- The schema of the context named `n`, if there is one. -/
+/-- The declarations the document lists for the context named `n`, if there is
+one. -/
 def schema? (n : String) : Option Schema := (M.contexts.lookup n).map (·.1)
 
 /-- The certificate of a context map document: its list of value types, its
-contexts as schemas, and the claims that the list is sound, that each context is
-well formed and declares its value types, that each arrow is a valid translation
-and keeps keys, and that each event type is one over its context: the list first,
-then the contexts, the arrows and the event types, in their order. -/
+contexts with their full schemas (the declarations of the contexts they include
+and their own, `MapDoc.fullSchema`), and the claims that the list is sound, that
+each context is well formed and declares its value types, that each arrow is a
+valid translation and keeps keys, and that each event type is one over its
+context: the list first, then the contexts, the arrows and the event types, in
+their order. -/
 def certificate : Certificate where
   producer := "map"
   valueTypes := M.valueTypes
-  schemas := M.contexts.map fun ctx => (ctx.1, ctx.2.1)
+  schemas := M.contexts.map fun ctx => (ctx.1, M.fullSchema ctx.1 ctx.2.1)
   states := []
   claims := [.valueTypes] ++ M.contexts.flatMap (fun ctx => [.wellFormed ctx.1, .declared ctx.1]) ++
     M.arrows.flatMap (fun a =>

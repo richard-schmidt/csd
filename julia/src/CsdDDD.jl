@@ -15,7 +15,7 @@ The Julia side of the DDD library. Catlab and ACSets compute; Lean checks.
   built-ins, coercions between a named type and its base, `string`, tables,
   fields of records, `some` and lifts to optional types.
 - Everything is read from and written to the exchange format of
-  `DDD/Json.lean` (`csd-ddd/2`).
+  `DDD/Json.lean`: versions 1 to 3 are read, version 2 is written.
 """
 module CsdDDD
 
@@ -28,9 +28,11 @@ export FORMAT, READABLE, DDDSchema, read_schema, write_schema, Translation, read
   homomorphism_search, Certificate, add_schema!, add_state!, add_claim!, write_certificate,
   read_type, write_type, read_types, read_lit, conv, apply_lit
 
-"The format written, and the formats read: version 2 extends version 1."
+"""The format written, and the formats read: version 2 extends version 1, and
+version 3, which the Lean side writes, adds arrows that include their source to
+context map documents, which this side does not write."""
 const FORMAT = "csd-ddd/2"
-const READABLE = ("csd-ddd/1", FORMAT)
+const READABLE = ("csd-ddd/1", FORMAT, "csd-ddd/3")
 
 # ---------------------------------------------------------------------------
 # Schemas

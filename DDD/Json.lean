@@ -6,12 +6,16 @@ import Lean.Data.Json
 # The exchange format
 
 JSON for the deep data, shared with the Julia side. Every document carries a
-format identifier: `formatVersion`, `csd-ddd/2`, is written, and the readers also
-accept `csd-ddd/1` (`readableFormats`), of which it is an extension. Version 2
-adds translations that send an attribute to a path ending in conversions, arrows
-marked as publishing, event types, and the claims `keysKept`, `agreement`,
-`conformance`, `normalForm`, `eventType` and `occurrence`; a reader of version 1
-refuses a document of version 2 instead of reporting its arrows as invalid.
+format identifier: `formatVersion`, `csd-ddd/3`, is written, and the readers also
+accept `csd-ddd/1` and `csd-ddd/2` (`readableFormats`), of which it is an
+extension. Version 2 adds translations that send an attribute to a path ending in
+conversions, arrows marked as publishing, event types, and the claims `keysKept`,
+`agreement`, `conformance`, `normalForm`, `eventType` and `occurrence`; a reader of
+version 1 refuses a document of version 2 instead of reporting its arrows as
+invalid. Version 3 adds arrows marked as including (`includes`): the target of
+such an arrow holds the declarations of its source without listing them
+(`Includes.lean`), and a reader of version 2 refuses the document instead of
+reporting the declarations it does not list as missing.
 
 - Value types: `"int"`, `"decimal"`, `"string"`, `"date"`, `"uuid"`, `"bool"`,
   `"datetime"`, `"timestamp"`, `"time"`, `"duration"`, `{"named": n}` and
@@ -32,9 +36,11 @@ refuses a document of version 2 instead of reporting its arrows as invalid.
   `attributes` (`name`, `type`).
 - A context map (`MapDoc`): `valueTypes`, `contexts` (`name`, `schema`,
   `kernel`, and `events`, the event types the context publishes), `arrows`
-  (`name`, `source`, `target`, `translation`, and `publishes`, true when the
-  source is a published language of the target), and `routeEquations` (`lhs`,
-  `rhs`, lists of arrow names).
+  (`name`, `source`, `target`, `translation`, `publishes`, true when the source
+  is a published language of the target, and `includes`, true when the target
+  holds the declarations of the source without listing them), and
+  `routeEquations` (`lhs`, `rhs`, lists of arrow names). `publishes` and
+  `includes` are false when absent.
 - A finite state, relative to its schema: `entities` (`type`, `count`),
   `references` and `attributes` (`name`, `column`). Entities are numbered from 0.
   Attribute values are literals (`Lit`): JSON integers, strings, booleans and
@@ -60,10 +66,10 @@ namespace DDD
 open Lean
 
 /-- The format identifier of the documents. -/
-def formatVersion : String := "csd-ddd/2"
+def formatVersion : String := "csd-ddd/3"
 
 /-- The format identifiers the readers accept. -/
-def readableFormats : List String := ["csd-ddd/1", "csd-ddd/2"]
+def readableFormats : List String := ["csd-ddd/1", "csd-ddd/2", "csd-ddd/3"]
 
 /-! ## Value types and literals -/
 
@@ -281,13 +287,17 @@ def EventType.fromJson (j : Json) : Except String EventType := do
 
 /-- A context map as data: the list of value types, contexts with their schemas
 and kernel flags, named arrows with their translations, the names of the arrows
-whose source is a published language of their target, and equations between
-routes, as lists of arrow names. -/
+whose source is a published language of their target, the names of the arrows
+whose target holds the declarations of their source without listing them, and
+equations between routes, as lists of arrow names. The schema of a context is
+its own declarations; `MapDoc.fullSchema` adds those it includes. -/
 structure MapDoc where
   valueTypes : TypeList := {}
   contexts : List (String × Schema × Bool)
   arrows : List (String × String × String × Translation)
   published : List String := []
+  /-- The arrows that include their source in their target (`Includes.lean`). -/
+  included : List String := []
   /-- The event types the contexts publish, each with the name of its context. -/
   events : List (String × EventType) := []
   routeEqns : List (List String × List String) := []
@@ -302,7 +312,8 @@ def MapDoc.toJson (M : MapDoc) : Json := Json.mkObj [
         (·.2.toJson)).toArray)]).toArray),
   ("arrows", Json.arr (M.arrows.map fun a =>
     Json.mkObj [("name", .str a.1), ("source", .str a.2.1), ("target", .str a.2.2.1),
-      ("translation", a.2.2.2.toJson), ("publishes", .bool (M.published.contains a.1))]).toArray),
+      ("translation", a.2.2.2.toJson), ("publishes", .bool (M.published.contains a.1)),
+      ("includes", .bool (M.included.contains a.1))]).toArray),
   ("routeEquations", Json.arr (M.routeEqns.map fun e =>
     Json.mkObj [("lhs", Lean.toJson e.1), ("rhs", Lean.toJson e.2)]).toArray)]
 
@@ -316,17 +327,19 @@ def MapDoc.fromJson (j : Json) : Except String MapDoc := do
   let arrows ← (← getList j "arrows").mapM fun a => do
     pure (← a.getObjValAs? String "name", ← a.getObjValAs? String "source",
       ← a.getObjValAs? String "target", ← Translation.fromJson (← a.getObjVal? "translation"))
-  let published := arrows.filterMap fun a =>
+  let marked (key : String) := arrows.filterMap fun a =>
     if (j.getObjValD "arrows").getArr?.toOption.getD #[] |>.any fun x =>
       (x.getObjValAs? String "name").toOption == some a.1 &&
-        (x.getObjValAs? Bool "publishes").toOption.getD false
+        (x.getObjValAs? Bool key).toOption.getD false
     then some a.1 else none
+  let published := marked "publishes"
+  let included := marked "includes"
   let events ← (← getList j "contexts").mapM fun c => do
     let n ← c.getObjValAs? String "name"
     (← getList c "events").mapM fun e => do pure (n, ← EventType.fromJson e)
   let routeEqns ← (← getList j "routeEquations").mapM fun e => do
     pure (← e.getObjValAs? (List String) "lhs", ← e.getObjValAs? (List String) "rhs")
-  pure { valueTypes, contexts, arrows, published, events := events.flatten, routeEqns }
+  pure { valueTypes, contexts, arrows, published, included, events := events.flatten, routeEqns }
 
 /-! ## Finite states and homomorphisms -/
 

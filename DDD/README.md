@@ -212,6 +212,20 @@ are distinct names, arrows out of kernels that keep names, arrows marked as
 publishing that satisfy `Publishes`, no cycle, and declared route equations that
 hold.
 
+An arrow of a document may be marked as including its source (`includes`,
+`Includes.lean`): its target holds the declarations of the source without listing
+them, as a conformist or a consumer holds a published language it does not
+translate. The schema of a context is then its full schema
+(`MapDoc.fullSchema`): the declarations of the contexts it includes, along such
+arrows and through them, each once and without their aggregates, then its own.
+Aggregates stay with the context that declares them, so the owner of a published
+language that includes it holds its entity types as roots. The claims of the
+document are about the full schemas; a declaration repeated from an included
+context is declared twice, and an arrow that includes must be the empty
+translation (`checkIncludes`, a condition of `csd-check` and of the report). The
+published language is then listed once, in its own context, whatever the number
+of its consumers.
+
 Checks: declared composite translations agree; the conditions of a document.
 
 ### Integration
@@ -448,7 +462,9 @@ DDD/
                      along translations that convert
   LitData.lean       finite states of literals in the literal interpretation,
                      restriction, agreement and conformance on literals
-  Json.lean          the exchange format csd-ddd/2
+  Json.lean          the exchange format csd-ddd/3
+  Includes.lean      arrows that include their source: the full schema of a
+                     context
   Certificate.lean   certificates, their checks and soundness
   Problems.lean      the failures of the checks of schemas and translations
   Report.lean        reports of certificates, the claims of a context map
@@ -458,7 +474,7 @@ DDD/
   Examples/          Values, Literals, Catalog, Orders, Payments, Shipping,
                      Integration, Gluing, Routes, Structure, Conversions,
                      Exchange, Merge, Sigma, Closure, Open, Events, NormalForm,
-                     Problems
+                     Problems, Includes
   docs/              approach.md, its figures, and figures.py, which draws them
 cli/                 csd-check, a native executable (lake exe csd-check), and
                      csd-export, run with lake env lean --run;
@@ -973,6 +989,21 @@ translations and the list of value types. csd-editor cbdbd76 (on `main` since
 that the real `csd-check` gives a map with a description on every object the
 report of the same map without them; it is phase 1 of the design of models as
 the reference of the architecture of software (`MCP.md` in csd-editor).
+
+Arrows that include their source (format `csd-ddd/3`, `Includes.lean`): an arrow
+marked `includes` gives its target the declarations of its source, which the
+target does not list; `MapDoc.fullSchema` computes the schema of each context,
+and the certificate of a document holds the full schemas, so every claim and
+condition is about them. A document without such arrows has the schemas it lists
+(`fullSchema_of_included_nil`). `Examples/Includes.lean`: a published language of
+orders and lines included by its owner and by a consumer, whose full schemas hold
+its declarations without its aggregate; the map passes its claims and conditions
+in the kernel (`map_check`) and is a context map (`documentMap`); a kernel
+included by two contexts that a third includes is counted once; an arrow that
+includes and renames fails `includeTranslation`, which the broken map also has;
+a consumer that lists a declaration it includes fails its well-formedness. The
+readers accept versions 1 to 3, the Lean writers write version 3, and the Julia
+side, which writes no context map, still writes version 2.
 
 ## Next steps
 
@@ -1957,6 +1988,26 @@ of step 14 and of the design review:
   document. The readers accept version 1, which version 2 extends.
 - `csd-check` imports `ContextMap.lean`, with Mathlib's Grothendieck construction,
   for the check of route equations; its stripped executable stays at 172 MB.
+
+Arrows that include their source (2026-12-14):
+
+- The mark is on the arrow, not a list on the context: the arrow already names
+  the dependency, and a second list would repeat it.
+- The full schema is computed when the document is read into claims; the
+  document keeps each context's own declarations, so a writer writes back what it
+  read. Theorems about context map documents hold of the full schemas unchanged.
+- An included context brings every declaration but its aggregates: an arrow does
+  not carry aggregates, and the owner of a published language must hold its
+  entity types as roots. Keys, value objects and subtypes come along, since an
+  arrow must keep them.
+- A context reached along two routes is included once. A name declared by two
+  included contexts, or by an included context and the one that includes it, is
+  declared twice and fails well-formedness, rather than being identified.
+- That the empty translation into a full schema is valid is checked as a claim,
+  not proved for every document.
+- The format is `csd-ddd/3`: a checker of version 2 would ignore the mark and
+  report the declarations its target does not list as missing, instead of
+  refusing the document.
 
 Next step 15:
 

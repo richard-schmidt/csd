@@ -14,9 +14,10 @@ import DDD.Examples.Integration
 - The report of a context map document with a broken list of value types, a
   broken context, a context with undeclared value types, a failing arrow, an
   arrow that does not keep a key, an arrow to a missing context, an arrow out of
-  a kernel that renames, a published language that reaches a member of an
-  aggregate, two contexts on a cycle, two declared route equations that do
-  not hold, and two event types that are none (`brokenMap`). `cli/CsdExport.lean` writes it to
+  a kernel that renames, an arrow that includes its source and renames, a
+  published language that reaches a member of an aggregate, two contexts on a
+  cycle, two declared route equations that do not hold, and two event types that
+  are none (`brokenMap`). `cli/CsdExport.lean` writes it to
   `cli/test/broken-map.json`, which CI checks with `csd-check --json`.
 - Documents with a published language that merges entity types (`mergedMap`) and
   with names declared twice (`twiceMap`).
@@ -149,15 +150,17 @@ def brokenMap : MapDoc where
   contexts := [("OrdersPL", Orders.published, false), ("Payments", Payments.schema, false),
     ("Broken", broken, false), ("Untyped", untyped, false),
     ("Customers", Integration.customers, true), ("Lines", lines, false),
-    ("Ping", thing, false), ("Pong", thing, false)]
+    ("Ping", thing, false), ("Pong", thing, false), ("Prices", { entities := [] }, false)]
   arrows := [("billing", "OrdersPL", "Payments", Integration.ordersPayments),
     ("billingToShipping", "OrdersPL", "Payments", Integration.ordersPaymentsBillToShipTo),
     ("streetToCity", "OrdersPL", "Payments", streetToCity),
     ("dangling", "OrdersPL", "Nowhere", {}),
     ("payers", "Customers", "Payments", { entities := [("Customer", "Payer")] }),
     ("publishLines", "Lines", "Payments", {}),
-    ("ping", "Ping", "Pong", {}), ("pong", "Pong", "Ping", {})]
+    ("ping", "Ping", "Pong", {}), ("pong", "Pong", "Ping", {}),
+    ("pricesRenamed", "Prices", "Lines", { entities := [("Price", "Cost")] })]
   published := ["publishLines"]
+  included := ["pricesRenamed"]
   events := [("OrdersPL", { name := "Order", refs := [("order", "Order")] }),
     ("Payments", { name := "Refunded", refs := [("refund", "Refund")] })]
   routeEqns := [(["billing"], ["streetToCity"]), (["billing"], ["nowhere"])]
@@ -182,7 +185,8 @@ def summary (entries : Json) : List (String × Bool × List String) :=
      "valueObjectFields", "valueObjectEntity", "keyEntity", "keyEmpty", "keyField",
      "subtypeEntity", "subtypeReference"]),
    ("Untyped", false, ["undeclaredValueType", "nestedOptional"]),
-   ("Customers", true, []), ("Lines", true, []), ("Ping", true, []), ("Pong", true, [])]
+   ("Customers", true, []), ("Lines", true, []), ("Ping", true, []), ("Pong", true, []),
+   ("Prices", true, [])]
 
 #guard summary (Json.arr #[(brokenMap.report.getObjValD "valueTypes").setObjVal! "name" ""]) ==
   [("", false, ["emptyEnumeration", "builtinTypeName"])]
@@ -191,16 +195,16 @@ def summary (entries : Json) : List (String × Bool × List String) :=
   [("billing", true, []), ("billingToShipping", false, ["equationImage"]),
    ("streetToCity", false, ["keyNotKept"]), ("dangling", false, ["unknownSchema"]),
    ("payers", false, ["kernelTranslation"]), ("publishLines", false, ["publishedMember"]),
-   ("ping", true, []), ("pong", true, [])]
+   ("ping", true, []), ("pong", true, []), ("pricesRenamed", false, ["includeTranslation"])]
 
 -- The map as a whole: the cycle, and the two declared equations.
 #guard summary (Json.arr #[(brokenMap.report.getObjValD "map").setObjVal! "name" ""]) ==
   [("", false, ["cycle", "routeEquation", "routeEquation"])]
 
-#guard brokenMap.report.getObjValD "failed" == (11 : Nat)
+#guard brokenMap.report.getObjValD "failed" == (12 : Nat)
 
--- The conditions on the map: the names are distinct, and the other four fail.
-#guard brokenMap.conditions.map (·.2.1) == [true, false, false, false, false]
+-- The conditions on the map: the names are distinct, and the other five fail.
+#guard brokenMap.conditions.map (·.2.1) == [true, false, false, false, false, false]
 #guard !brokenMap.check
 
 /-- The published language of Catalog marked as published by Orders: its two entity

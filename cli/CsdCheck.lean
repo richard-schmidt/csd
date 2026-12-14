@@ -12,8 +12,10 @@ value types is sound, that each context is well formed and declares its value
 types, and that each arrow is a valid translation that keeps keys
 (`DDD.MapDoc.certificate`). A context map document also has the conditions on the
 map as a whole (`DDD.MapDoc.conditions`): distinct names, arrows out of kernels
-that keep names, published languages that go to roots, no cycle, and declared
-route equations that hold. A document that passes all of them is a context map
+that keep names, arrows that include their source and keep names, published
+languages that go to roots, no cycle, and declared route equations that hold. The
+schema of each context is its full schema, with the declarations of the contexts
+it includes (`DDD.MapDoc.fullSchema`). A document that passes all of them is a context map
 (`DDD.MapDoc.contextMap`). The literals of the states of a certificate are read in
 normal form.
 

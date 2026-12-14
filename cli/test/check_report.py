@@ -26,13 +26,13 @@ EXPECTED_CONTEXTS = [("OrdersPL", False, ["eventName"]), ("Payments", False, ["a
                      ("Broken", False, SCHEMA_KINDS),
                      ("Untyped", False, ["undeclaredValueType", "nestedOptional"]),
                      ("Customers", True, []), ("Lines", True, []), ("Ping", True, []),
-                     ("Pong", True, [])]
+                     ("Pong", True, []), ("Prices", True, [])]
 EXPECTED_VALUE_TYPES = (False, ["emptyEnumeration", "builtinTypeName"])
 EXPECTED_ARROWS = [("billing", True, []), ("billingToShipping", False, ["equationImage"]),
                    ("streetToCity", False, ["keyNotKept"]), ("dangling", False, ["unknownSchema"]),
                    ("payers", False, ["kernelTranslation"]),
                    ("publishLines", False, ["publishedMember"]), ("ping", True, []),
-                   ("pong", True, [])]
+                   ("pong", True, []), ("pricesRenamed", False, ["includeTranslation"])]
 EXPECTED_MAP = (False, ["cycle", "routeEquation", "routeEquation"])
 
 
@@ -52,8 +52,8 @@ def main(argv):
     report = json.loads(r.stdout)
     if report.get("kind") != "mapReport":
         errors.append(f"broken map: kind {report.get('kind')}, expected mapReport")
-    if report.get("failed") != 11:
-        errors.append(f"broken map: {report.get('failed')} failed, expected 11")
+    if report.get("failed") != 12:
+        errors.append(f"broken map: {report.get('failed')} failed, expected 12")
     whole = report.get("map", {})
     if (whole.get("ok"), [p["kind"] for p in whole.get("problems", [])]) != EXPECTED_MAP:
         errors.append(f"broken map: map {whole}")
