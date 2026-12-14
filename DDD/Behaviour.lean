@@ -1,3 +1,4 @@
+import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Logic.Relation
 
@@ -12,14 +13,18 @@ it can be in and which of them it can reach, not by the values it computes.
   generates the order (`le_iff_of_generatedBy`).
 - `StateMap`: a monotone map, such as the restriction of the states of a context
   to its published language, or a consumer's view of that language.
-- `Formula`: a language of propositions over a state space, with the
-  intuitionistic connectives and, along a map `f`, reindexing `pull f` and the
-  quantifiers `ex f` and `all f`. `Formula.holds` is the forcing relation of
-  Kripke semantics: a formula holds at a state when it holds at every state
-  reachable from there, so truth persists along reachability (`holds_mono`).
-  These are the propositions of the internal language of the copresheaves on the
-  state space, and `holds` is their Kripke–Joyal semantics; the correspondence is
-  stated here, not proved.
+- `Entities`: a type of entities over a state space, the entities of a finite
+  universe that exist at each state; an entity that exists keeps existing along
+  reachability.
+- `Formula`: a language over a state space, with the intuitionistic
+  connectives, along a map `f` reindexing `pull f` and the quantifiers `ex f` and
+  `all f`, and over a type of entities the quantifiers `any` and `every`, which
+  bind by functions. `Formula.holds` is the forcing relation of Kripke semantics:
+  a formula holds at a state when it holds at every state reachable from there,
+  so truth persists along reachability (`holds_mono`). This is a fragment of the
+  internal language of the copresheaves on the state space, whose types here are
+  subobjects of constant copresheaves, and `holds` is its Kripke–Joyal semantics;
+  the correspondence is stated here, not proved.
 - Negation reads as safety and double negation as recoverability: `¬¬φ` holds at
   `x` when from every state reachable from `x` a state where `φ` holds is
   reachable (`holds_not_not`).
@@ -57,6 +62,16 @@ the consumer, is what the publication says about the view. It holds for the
 comma always (`comma_beckChevalley`), and for the pullback when the consumer
 follows or the owner `Explains` every earlier publication
 (`pullback_beckChevalley_of_follows`, `pullback_beckChevalley_of_explains`).
+
+Aggregates are independent: the states of a family of aggregates indexed by a
+finite type are the families of their states (`StateSpace.pi`), each member moves
+alone (`pi.proj_follows`), and the members form a type of entities, all of them
+(`pi.members`) or those that exist (`pi.alive`). Reasoning per aggregate is then
+complete: a formula holds of every member exactly when it holds of each
+(`holds_every_members`, `holds_every_alive`), and so does its recoverability,
+`¬¬` of the formula for every member (`holds_not_not_every_members`,
+`holds_not_not_every_alive`). A rule across the members narrows the family to a
+subspace (`StateSpace.sub`), along which this no longer holds.
 -/
 
 namespace DDD
@@ -125,8 +140,28 @@ structure StateMap (X Y : StateSpace) where
   map : X.S → Y.S
   mono : ∀ x y, X.le x y = true → Y.le (map x) (map y) = true
 
-/-- Propositions over a state space. `always p` holds at a state when `p` holds
-at every state reachable from it. -/
+/-- A type of entities over a state space: the entities of a finite universe that
+exist at each state. An entity that exists keeps existing along reachability, so
+a type is a subobject of a constant copresheaf. -/
+structure Entities (X : StateSpace) where
+  U : Type
+  [fin : Fintype U]
+  [deq : DecidableEq U]
+  ext : X.S → U → Bool
+  mono : ∀ x y u, X.le x y = true → ext x u = true → ext y u = true
+
+attribute [instance] Entities.fin Entities.deq
+
+/-- The type of all the entities of `U`, at every state. -/
+def Entities.const (X : StateSpace) (U : Type) [Fintype U] [DecidableEq U] : Entities X where
+  U := U
+  ext _ _ := true
+  mono _ _ _ _ h := h
+
+/-- Formulas over a state space: propositions, with quantifiers over types of
+entities. `always p` holds at a state when `p` holds at every state reachable
+from it. The quantifiers bind by functions: the body of `every E φ` is a formula
+`φ u` for each entity `u`. -/
 inductive Formula : StateSpace → Type 1 where
   | always {X : StateSpace} (p : X.S → Bool) : Formula X
   | top {X : StateSpace} : Formula X
@@ -137,6 +172,8 @@ inductive Formula : StateSpace → Type 1 where
   | pull {X Y : StateSpace} (f : StateMap X Y) (φ : Formula Y) : Formula X
   | ex {X Y : StateSpace} (f : StateMap X Y) (φ : Formula X) : Formula Y
   | all {X Y : StateSpace} (f : StateMap X Y) (φ : Formula X) : Formula Y
+  | any {X : StateSpace} (E : Entities X) (φ : E.U → Formula X) : Formula X
+  | every {X : StateSpace} (E : Entities X) (φ : E.U → Formula X) : Formula X
 
 namespace Formula
 
@@ -154,6 +191,9 @@ def holds : {X : StateSpace} → Formula X → X.S → Bool
   | _, pull f φ, x => φ.holds (f.map x)
   | Y, ex f φ, y => decide (∃ x, Y.le (f.map x) y = true ∧ φ.holds x = true)
   | Y, all f φ, y => decide (∀ x, Y.le y (f.map x) = true → φ.holds x = true)
+  | _, any E φ, x => decide (∃ u, E.ext x u = true ∧ (φ u).holds x = true)
+  | X, every E φ, x =>
+      decide (∀ y, X.le x y = true → ∀ u, E.ext y u = true → (φ u).holds y = true)
 
 /-- Persistence: a formula that holds at a state holds at every state reachable
 from it. -/
@@ -181,6 +221,13 @@ theorem holds_mono : ∀ {X : StateSpace} (φ : Formula X) {x y : X.S},
   | Y, all f φ, _, _, hxy, h => by
       simp only [holds, decide_eq_true_eq] at h ⊢
       exact fun z hz => h z (Y.trans _ _ _ hxy hz)
+  | _, any E φ, _, _, hxy, h => by
+      simp only [holds, decide_eq_true_eq] at h ⊢
+      obtain ⟨u, hu, hφ⟩ := h
+      exact ⟨u, E.mono _ _ _ hxy hu, (φ u).holds_mono hxy hφ⟩
+  | X, every E φ, _, _, hxy, h => by
+      simp only [holds, decide_eq_true_eq] at h ⊢
+      exact fun z hz => h z (X.trans _ _ _ hxy hz)
 
 /-- Double negation is recoverability: from every state reachable from `x`, a
 state where `φ` holds is reachable. -/
@@ -429,5 +476,147 @@ theorem pullback_beckChevalley_of_explains {f : StateMap A P} (hf : Explains f)
   exact ⟨⟨(a', b), hv⟩, ha, hφ⟩
 
 end Gluing
+
+section Families
+
+variable {I : Type} [Fintype I] [DecidableEq I]
+
+/-- A family of independent aggregates: a state gives a state of `X` to each
+member, and the family reaches what its members reach, each on its own. -/
+def StateSpace.pi (I : Type) [Fintype I] [DecidableEq I] (X : StateSpace) : StateSpace where
+  S := I → X.S
+  le s t := decide (∀ i, X.le (s i) (t i) = true)
+  refl s := by simp [X.refl]
+  trans s t u h₁ h₂ := by
+    simp only [decide_eq_true_eq] at h₁ h₂ ⊢
+    exact fun i => X.trans _ _ _ (h₁ i) (h₂ i)
+
+theorem StateSpace.pi_le {X : StateSpace} (s t : (StateSpace.pi I X).S) :
+    (StateSpace.pi I X).le s t = true ↔ ∀ i, X.le (s i) (t i) = true :=
+  decide_eq_true_iff
+
+/-- The member `i` of a family. -/
+def StateSpace.pi.proj (X : StateSpace) (i : I) : StateMap (StateSpace.pi I X) X where
+  map s := s i
+  mono s t h := (StateSpace.pi_le s t).mp h i
+
+/-- Moving one member, the others standing still. -/
+theorem StateSpace.pi.le_update {X : StateSpace} (s : (StateSpace.pi I X).S) (i : I) (x : X.S)
+    (hx : X.le (s i) x = true) :
+    (StateSpace.pi I X).le s (Function.update s i x) = true := by
+  rw [StateSpace.pi_le]
+  intro j
+  rw [Function.update_apply]
+  split_ifs with h
+  · subst h
+    exact hx
+  · exact X.refl _
+
+/-- A member moves alone: the projections of a family follow. -/
+theorem StateSpace.pi.proj_follows (X : StateSpace) (i : I) :
+    Follows (StateSpace.pi.proj X i) := by
+  intro s x hx
+  exact ⟨Function.update s i x, StateSpace.pi.le_update s i x hx, by
+    simp [StateSpace.pi.proj]⟩
+
+/-- The members of a family, all present at every state. -/
+def StateSpace.pi.members (X : StateSpace) : Entities (StateSpace.pi I X) :=
+  Entities.const _ I
+
+/-- The members of a family whose state satisfies `p`, a condition that
+persists: the aggregates that exist, when `p` says that an aggregate has been
+created. -/
+def StateSpace.pi.alive (X : StateSpace) (p : X.S → Bool)
+    (hp : ∀ x y, X.le x y = true → p x = true → p y = true) :
+    Entities (StateSpace.pi I X) where
+  U := I
+  ext s i := p (s i)
+  mono s t i h := hp _ _ ((StateSpace.pi_le s t).mp h i)
+
+namespace Formula
+
+/-- Two formulas that hold at the same states have double negations that hold at
+the same states. -/
+theorem holds_not_not_congr {X : StateSpace} {φ ψ : Formula X}
+    (h : ∀ x, φ.holds x = ψ.holds x) (x : X.S) :
+    φ.not.not.holds x = ψ.not.not.holds x := by
+  simp only [Formula.not, holds, h]
+
+/-- A formula holds of every member of a family exactly when it holds of each
+member's state. -/
+theorem holds_every_members {X : StateSpace} (ψ : Formula X) (s : (StateSpace.pi I X).S) :
+    (every (StateSpace.pi.members X) fun i => pull (StateSpace.pi.proj X i) ψ).holds s =
+      true ↔ ∀ i, ψ.holds (s i) = true := by
+  simp only [holds, StateSpace.pi.members, Entities.const, StateSpace.pi.proj,
+    decide_eq_true_eq, forall_const]
+  constructor
+  · intro h i
+    exact h s ((StateSpace.pi I X).refl s) i
+  · intro h y hy i
+    exact ψ.holds_mono ((StateSpace.pi_le s y).mp hy i) (h i)
+
+/-- A formula holds of every member that exists, now or later, exactly when it
+holds of each member from the state on where it exists. -/
+theorem holds_every_alive {X : StateSpace} (p : X.S → Bool)
+    (hp : ∀ x y, X.le x y = true → p x = true → p y = true) (ψ : Formula X)
+    (s : (StateSpace.pi I X).S) :
+    (every (StateSpace.pi.alive X p hp) fun i => pull (StateSpace.pi.proj X i) ψ).holds s =
+      true ↔ ∀ i, (imp (always p) ψ).holds (s i) = true := by
+  simp only [holds, StateSpace.pi.alive, StateSpace.pi.proj, decide_eq_true_eq]
+  constructor
+  · intro h i x hx hpx
+    have := h (Function.update s i x) (StateSpace.pi.le_update s i x hx) i
+    simp only [Function.update_self] at this
+    exact this (hpx x (X.refl x))
+  · intro h y hy i hpy
+    exact h i (y i) ((StateSpace.pi_le s y).mp hy i) (fun z hz => hp _ _ hz hpy)
+
+/-- Recoverability of a family is recoverability of each member: from every
+state the family reaches, a state where every member satisfies `ψ` is reachable,
+exactly when this holds of each member alone. -/
+theorem holds_not_not_every_members {X : StateSpace} (ψ : Formula X)
+    (s : (StateSpace.pi I X).S) :
+    (every (StateSpace.pi.members X) fun i => pull (StateSpace.pi.proj X i) ψ).not.not.holds s =
+      true ↔ ∀ i, ψ.not.not.holds (s i) = true := by
+  simp only [holds_not_not, holds_every_members]
+  constructor
+  · intro h i x hx
+    obtain ⟨z, hz, hψ⟩ := h (Function.update s i x) (StateSpace.pi.le_update s i x hx)
+    refine ⟨z i, ?_, hψ i⟩
+    have := (StateSpace.pi_le _ z).mp hz i
+    simpa using this
+  · intro h y hy
+    have hy' := (StateSpace.pi_le s y).mp hy
+    choose z hz hψ using fun i => h i (y i) (hy' i)
+    exact ⟨z, (StateSpace.pi_le y z).mpr hz, hψ⟩
+
+/-- The same for the members that exist, now or later. -/
+theorem holds_not_not_every_alive {X : StateSpace} (p : X.S → Bool)
+    (hp : ∀ x y, X.le x y = true → p x = true → p y = true) (ψ : Formula X)
+    (s : (StateSpace.pi I X).S) :
+    (every (StateSpace.pi.alive X p hp) fun i => pull (StateSpace.pi.proj X i) ψ).not.not.holds
+      s = true ↔ ∀ i, (imp (always p) ψ).not.not.holds (s i) = true := by
+  rw [holds_not_not_congr (ψ := every (StateSpace.pi.members X) fun i =>
+      pull (StateSpace.pi.proj X i) (imp (always p) ψ)), holds_not_not_every_members]
+  intro t
+  apply Bool.eq_iff_iff.mpr
+  rw [holds_every_alive, holds_every_members]
+
+end Formula
+
+/-- The states of `X` that satisfy a rule, with the order of `X`. A rule across
+the members of a family narrows the family to such a subspace. -/
+def StateSpace.sub (X : StateSpace) (p : X.S → Bool) : StateSpace where
+  S := {x : X.S // p x = true}
+  le x y := X.le x.1 y.1
+  refl x := X.refl x.1
+  trans x y z := X.trans x.1 y.1 z.1
+
+/-- The inclusion of the states that satisfy a rule. -/
+def StateSpace.sub.incl (X : StateSpace) (p : X.S → Bool) : StateMap (X.sub p) X where
+  map x := x.1
+  mono _ _ h := h
+
+end Families
 
 end DDD

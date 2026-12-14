@@ -1044,6 +1044,20 @@ owner cancels, and one reachable state never becomes consistent again;
 synchronously (9 states) it is safe because it narrows the owner, which can no
 longer cancel a placed order once the shipment exists. Every result of the
 example is checked with `decide`.
+Types followed: a type of entities over a state space (`Entities`) gives the
+entities that exist at each state, which keep existing along reachability, and
+the quantifiers `any` and `every` range over it, so the formulas are a fragment
+of the internal language whose types are subobjects of constant copresheaves.
+Aggregates are independent: a family of them has the families of their states
+(`StateSpace.pi`), each member moves alone, and the members form a type, all of
+them or those that exist. A formula holds of every member exactly when it holds
+of each, and so does its recoverability (`holds_not_not_every_members`,
+`holds_not_not_every_alive`); a rule across the members narrows the family to a
+subspace (`StateSpace.sub`). In the example, the asynchronous system of `n`
+orders settles for every `n` and with the eager shipper for no `n > 0`, and every
+order placed, now or later, can always end shipped or cancelled, all from the
+results for one order; two orders that claim the one item in stock can both ship
+without the rule that at most one holds it, and cannot with it.
 
 ## Next steps
 
@@ -1541,17 +1555,19 @@ synchronously (the pullback).
 Done when an example owner, published language and two consumers, one that
 follows the published language and one that does not, are glued both ways, and
 the difference shows in formulas checked with `decide`: consistency restored or
-not, safety kept or not, the owner narrowed or not.
+not, safety kept or not, the owner narrowed or not. Then types: quantifiers over
+the entities that exist, and families of aggregates, for which reasoning per
+aggregate is complete unless a rule across them narrows the family.
 
 ### 19. Behaviour over a schema
 
-The formulas of item 18 are propositions only. Types come next: copresheaves on
-a state space, such as the occurrences of an event type emitted so far or the
-entities of an entity type that exist, with quantifiers over them, so that the
-schema of a context is the signature of the language and a policy reads "for
-every occurrence of `OrderPaid`, a shipment of its order remains reachable".
-Abstract states become conditions on the finite states of the schema, and a
-translation gives the map between the state spaces of two contexts.
+The types of item 18 are given by hand. Over a schema they come from it: the
+entities of an entity type that exist, the occurrences of an event type emitted
+so far, so that the schema of a context is the signature of the language and a
+policy reads "for every occurrence of `OrderPaid`, a shipment of its order
+remains reachable". Abstract states become conditions on the finite states of
+the schema, and a translation gives the map between the state spaces of two
+contexts.
 
 Done when Orders and Shipping of the examples, with OrdersPL, are glued as in
 item 18 from their schemas, and a policy over an event type is checked in both

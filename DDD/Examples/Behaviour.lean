@@ -33,6 +33,16 @@ Results:
   cancelled, which the owner alone could do (`syncEager_narrows`). With
   `shipping`, the owner part follows (`pullback_fst_follows`), and the system
   narrows nothing.
+- Many orders: the asynchronous system of `n` orders, each with its shipment,
+  settles for every `n`, and with the eager shipper does not settle for any
+  `n > 0` (`asyncOrders_settle`, `asyncEagerOrders_not_settle`); every order
+  placed, now or later, can always end shipped or cancelled for good
+  (`asyncOrders_done`). These follow from the results for one order, without
+  enumerating the `13 ^ n` states.
+- A rule across aggregates: two orders that claim the one item in stock can each
+  ship, and without the rule both can (`free_bothShip`); the rule that at most
+  one holds the item narrows the family so that they no longer can
+  (`contested_not_bothShip`).
 -/
 
 namespace DDD.Examples.Behaviour
@@ -259,5 +269,122 @@ theorem syncEager_fst_not_follows : ¬ Follows (pullback.fst publish eagerView) 
 
 theorem sync_fst_follows : Follows (pullback.fst publish view) :=
   pullback_fst_follows publish view_follows
+
+/-! ## Many orders
+
+The orders of a context are aggregates: independent, each with its own shipment.
+The asynchronous system of `n` orders is the family `pi (Fin n) async`, of `13 ^ n`
+states. Its results follow from those of one order, without enumerating it. -/
+
+abbrev asyncOrders (n : ℕ) := StateSpace.pi (Fin n) async
+abbrev asyncEagerOrders (n : ℕ) := StateSpace.pi (Fin n) asyncEager
+
+/-- Every order reaches a state from which its view stays consistent. -/
+def asyncOrders.settle (n : ℕ) : Formula (asyncOrders n) :=
+  (Formula.every (StateSpace.pi.members async) fun i =>
+    .pull (StateSpace.pi.proj async i) (.always (comma.consistent publish view))).not.not
+
+def asyncEagerOrders.settle (n : ℕ) : Formula (asyncEagerOrders n) :=
+  (Formula.every (StateSpace.pi.members asyncEager) fun i =>
+    .pull (StateSpace.pi.proj asyncEager i) (.always (comma.consistent publish eagerView))).not.not
+
+theorem asyncOrders_settle (n : ℕ) :
+    (asyncOrders.settle n).holds (fun _ => async.start) = true :=
+  (Formula.holds_not_not_every_members _ _).mpr fun _ => async_settles
+
+theorem asyncEagerOrders_not_settle (n : ℕ) (hn : 0 < n) :
+    (asyncEagerOrders.settle n).holds (fun _ => asyncEager.start) = false := by
+  apply Bool.eq_false_iff.mpr
+  intro h
+  have := (Formula.holds_not_not_every_members _ _).mp h ⟨0, hn⟩
+  rw [show (Formula.always (comma.consistent publish eagerView)).not.not =
+    comma.settles publish eagerView from rfl, asyncEager_not_settles] at this
+  exact Bool.false_ne_true this
+
+/-- The order has been placed: its publication is not absent. -/
+def async.placed (q : async.S) : Bool := Order.publish q.1.1 != .absent
+
+theorem async.placed_mono :
+    ∀ x y, async.le x y = true → async.placed x = true → async.placed y = true := by decide
+
+/-- The order is shipped or cancelled. -/
+def async.done (q : async.S) : Bool := q.1.2 == .shipped || q.1.1 == .cancelled
+
+/-- One placed order can always end shipped or cancelled for good. -/
+theorem async_done : ((Formula.always async.placed).imp (.always async.done)).not.not.holds
+    async.start = true := by decide
+
+/-- The orders placed so far, and those placed later. -/
+def asyncOrders.placed (n : ℕ) : Entities (asyncOrders n) :=
+  StateSpace.pi.alive async async.placed async.placed_mono
+
+/-- Every order placed, now or later, can always end shipped or cancelled for
+good. -/
+theorem asyncOrders_done (n : ℕ) :
+    (Formula.every (asyncOrders.placed n) fun i =>
+      .pull (StateSpace.pi.proj async i) (.always async.done)).not.not.holds
+        (fun _ => async.start) = true :=
+  (Formula.holds_not_not_every_alive _ _ _ _).mpr fun _ => async_done
+
+/-! ## A rule across aggregates
+
+Two orders claim the one item in stock: each is waiting, holds the item, or has
+shipped it. Each alone can always ship. The rule that at most one order holds the
+item narrows the family of two to a subspace, which no longer follows its
+members, and in which the two can no longer both ship. -/
+
+inductive Claim
+  | waiting
+  | holding
+  | shipped
+  deriving DecidableEq, Fintype, Repr
+
+namespace Claim
+
+def le : Claim → Claim → Bool
+  | waiting, _ => true
+  | holding, holding | holding, shipped | shipped, shipped => true
+  | _, _ => false
+
+def holds : Claim → Bool
+  | waiting => false
+  | _ => true
+
+end Claim
+
+def claims : StateSpace where
+  S := Claim
+  le := Claim.le
+  refl := by decide
+  trans := by decide
+
+/-- One claim can always ship. -/
+theorem claim_ships : (Formula.always (· == Claim.shipped) : Formula claims).not.not.holds
+    .waiting = true := by decide
+
+/-- At most one of the two orders holds the item. -/
+def oneItem (s : (StateSpace.pi (Fin 2) claims).S) : Bool :=
+  !(Claim.holds (s 0) && Claim.holds (s 1))
+
+abbrev contested := (StateSpace.pi (Fin 2) claims).sub oneItem
+
+def contested.start : contested.S := ⟨fun _ => .waiting, rfl⟩
+
+/-- Both orders ship. -/
+def bothShip : Formula (StateSpace.pi (Fin 2) claims) :=
+  .every (StateSpace.pi.members claims) fun i =>
+    .pull (StateSpace.pi.proj claims i) (.always (· == Claim.shipped))
+
+/-- Without the rule, both orders can always ship, since each can. -/
+theorem free_bothShip : bothShip.not.not.holds (fun _ => .waiting) = true :=
+  (Formula.holds_not_not_every_members _ _).mpr fun _ => claim_ships
+
+/-- With the rule, they cannot: once one order holds the item, the other never
+gets it. -/
+theorem contested_not_bothShip :
+    (Formula.pull (StateSpace.sub.incl _ oneItem) bothShip).not.not.holds contested.start =
+      false := by decide
+
+theorem contested_not_follows : ¬ Follows (StateSpace.sub.incl _ oneItem) := by decide
 
 end DDD.Examples.Behaviour
