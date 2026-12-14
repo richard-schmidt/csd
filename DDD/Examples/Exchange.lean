@@ -40,6 +40,14 @@ published language: with an invoice for the order the two agree (claim
 The map publishes the event type `OrderPlaced` with the published language of
 Orders (`orderPlaced`); `Examples/Events.lean` has its occurrences.
 
+The map declares the lifecycle of an order of Orders, read from its status, with
+the timeout as a fair step (`orderLifecycle`), and the invoices of Payments by
+presence, their issue a fair step (`invoiceLifecycle`): the lifecycles and fair
+steps of `OrderLifecycle.lean` and `Liveness.lean`. Payments glues with Orders on
+their published language asynchronously, with the policies of those modules
+(`ordersPaymentsPolicies`). Every claim about behaviour holds
+(`map_behaviour`).
+
 `map` passes its claims and the conditions on the map (`map_check`, in the
 kernel), so it is a context map on its contexts (`documentMap`), and each context
 embeds into its lax integration (`document_nonInterference`).
@@ -95,15 +103,57 @@ def orderPlaced : EventType where
   refs := [("order", "Order"), ("customer", "Customer")]
   attrs := [("at", .timestamp)]
 
+/-- The lifecycle of an order (`OrderLifecycle.lean`), read from its status: an
+order is placed when it is created, which emits `OrderPlaced`, then paid and
+shipped, or cancelled before payment. The cancellation of an order left unpaid
+is a timeout, a fair step (`Liveness.lean`). Every placed order is inevitably
+paid, shipped or cancelled. -/
+def orderLifecycle : LifecycleDecl where
+  root := "Order"
+  attr := some "status"
+  steps := [{ source := none, target := "placed", emits := ["OrderPlaced"] },
+    { source := some "placed", target := "paid" }, { source := some "paid", target := "shipped" },
+    { source := some "placed", target := "cancelled", fair := true }]
+  policies := [{ name := "settled", when := .occurred "OrderPlaced",
+                 claim := .inevitably (.stage "Orders" ["paid", "shipped", "cancelled"]) }]
+
+/-- The invoices of Payments, by presence. The issue of an invoice is the delivery
+of `OrderPlaced`, which the infrastructure guarantees: a fair step. -/
+def invoiceLifecycle : LifecycleDecl where
+  root := "Invoice"
+  steps := [{ source := none, target := "present", fair := true }]
+
+/-- The policies of the arrow from the published language of Orders into Payments,
+for each order: the policy of `OrderLifecycle.lean`, that once `OrderPlaced` has
+occurred an invoice remains reachable; and those of `Liveness.lean`, that the
+invoice of a placed order is inevitably issued, that the view of Payments
+inevitably catches up with the publication, and that a placed order is
+inevitably settled and invoiced. -/
+def ordersPaymentsPolicies : List Policy :=
+  [{ name := "invoiceReachable", when := .occurred "OrderPlaced",
+     claim := .holds (.not (.not (.always (.present "Payments")))) },
+   { name := "invoiced", when := .occurred "OrderPlaced",
+     claim := .inevitably (.present "Payments") },
+   { name := "consistent", claim := .inevitably .consistent },
+   { name := "done", when := .occurred "OrderPlaced",
+     claim := .inevitably (.and (.stage "Orders" ["paid", "shipped", "cancelled"])
+       (.present "Payments")) }]
+
 /-- The context map as data. The arrows from the two published languages into
 their owners are marked as publishing, and the published language of Orders
-publishes the event type `OrderPlaced`. -/
+publishes the event type `OrderPlaced`. Orders and Payments declare the
+lifecycles of an order and of an invoice, and Payments glues with Orders on their
+published language asynchronously, with the policies `ordersPaymentsPolicies`
+on the order. -/
 def map : MapDoc where
   valueTypes := valueTypes
   contexts := contexts.map fun c => (contextName c, schema c, kernel c)
   arrows := arrows
   published := ["catalogPL_catalog", "ordersPL_orders"]
   events := [("OrdersPL", orderPlaced)]
+  lifecycles := [("Orders", orderLifecycle), ("Payments", invoiceLifecycle)]
+  asynchronous := ["ordersPL_payments"]
+  policies := ordersPaymentsPolicies.map fun p => ("ordersPL_payments", "Order", p)
 
 /-- Orders, with the date each customer was created. -/
 def ordersCreated : Schema :=
@@ -446,6 +496,12 @@ to roots, and the map has no cycle. -/
 theorem map_check : map.check = true := by decide +kernel
 
 #guard map.conditions.all (·.2.1)
+
+/-- The lifecycles reach their stages, Payments follows the published language of
+Orders, and every policy holds. -/
+theorem map_behaviour : map.behaviour.all (·.ok) = true := by decide +kernel
+
+#guard map.behaviour.length == 9
 
 /-- The example document as a context map on its contexts. -/
 def documentMap : ContextMap map.Ctx := MapDoc.contextMap map_check

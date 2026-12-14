@@ -33,7 +33,8 @@ that state (`Run.fair_of_stays`).
 Gluing along time:
 
 - `comma.step`: the steps of the asynchronous system, a step of the owner or of
-  the consumer while the other stands still.
+  the consumer while the other stands still. `pullback.step`: the steps of the
+  synchronous system, in which the two may move together.
 - `Delay`: an owner's run and a consumer's run whose view at each time is the
   publication at a time no later. Its states are states of the comma
   (`Delay.state`): the comma of `Behaviour.lean` is what remains of a delay when
@@ -324,6 +325,31 @@ theorem comma.step_le (f : StateMap A P) (g : StateMap B P) {stepA : A.S → A.S
   rcases h with ⟨h₁, h₂⟩ | ⟨h₁, h₂⟩
   · exact ⟨hA _ _ h₁, h₂ ▸ B.refl _⟩
   · exact ⟨h₁ ▸ A.refl _, hB _ _ h₂⟩
+
+/-- The steps of the synchronous system: the owner and the consumer each take a
+step or stand still, and not both stand still; the view equals the publication
+before and after. -/
+def pullback.step (f : StateMap A P) (g : StateMap B P) (stepA : A.S → A.S → Bool)
+    (stepB : B.S → B.S → Bool) (q r : (pullback f g).S) : Bool :=
+  (stepA q.1.1 r.1.1 || decide (q.1.1 = r.1.1)) && (stepB q.1.2 r.1.2 || decide (q.1.2 = r.1.2)) &&
+    !decide (q = r)
+
+theorem pullback.step_le (f : StateMap A P) (g : StateMap B P) {stepA : A.S → A.S → Bool}
+    {stepB : B.S → B.S → Bool} (hA : ∀ x y, stepA x y = true → A.le x y = true)
+    (hB : ∀ x y, stepB x y = true → B.le x y = true) (q r : (pullback f g).S)
+    (h : pullback.step f g stepA stepB q r = true) : (pullback f g).le q r = true := by
+  simp only [pullback.step, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+  rw [pullback_le, Bool.and_eq_true]
+  obtain ⟨⟨h₁, h₂⟩, -⟩ := h
+  refine ⟨?_, ?_⟩
+  · rcases h₁ with h₁ | h₁
+    · exact hA _ _ h₁
+    · rw [h₁]
+      exact A.refl _
+  · rcases h₂ with h₂ | h₂
+    · exact hB _ _ h₂
+    · rw [h₂]
+      exact B.refl _
 
 /-- An owner's run and a consumer's run glued with a delay: at each time, the
 consumer's view is the publication of the owner at a time no later, and the

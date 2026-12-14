@@ -447,6 +447,8 @@ DDD/
   Lifecycle.lean     lifecycles of roots read from finite states, presence
                      along translations, gluings from data states, the
                      occurrences of an event type
+  Steps.lean         the order that a step relation on a finite type
+                     generates, computed by rounds
   Runs.lean          runs of a step relation, strong fairness, inevitability,
                      its check on a finite space, delays, liveness per
                      aggregate
@@ -477,13 +479,15 @@ DDD/
                      along translations that convert
   LitData.lean       finite states of literals in the literal interpretation,
                      restriction, agreement and conformance on literals
-  Json.lean          the exchange format csd-ddd/3
+  Json.lean          the exchange format csd-ddd/4
   Includes.lean      arrows that include their source: the full schema of a
                      context
   Certificate.lean   certificates, their checks and soundness
   Problems.lean      the failures of the checks of schemas and translations
   Report.lean        reports of certificates, the claims of a context map
                      document
+  Policies.lean      lifecycles, stage maps, gluings and policies of a context
+                     map document, their checks per aggregate
   MapCheck.lean      the conditions on a context map document, the context map
                      of a document that passes, its report
   Examples/          Values, Literals, Catalog, Orders, Payments, Shipping,
@@ -494,8 +498,9 @@ DDD/
 cli/                 csd-check, a native executable (lake exe csd-check), and
                      csd-export, run with lake env lean --run;
                      android-test.md and measure_check.py, a test run of
-                     csd-check on Android under Termux; test/, the broken map
-                     and the check of the reports of csd-check
+                     csd-check on Android under Termux; test/, the example
+                     map, the broken map and the check of the reports of
+                     csd-check
 julia/               Catlab side: src/CsdDDD.jl, run.jl, test/, data/, out/
 ```
 
@@ -1142,6 +1147,39 @@ inevitably settled and invoiced. In Beth semantics, from a placed order without
 invoice, "paid or cancelled" is forced and neither side is: one fair run ends
 paid, another cancelled.
 
+The part of next step 21 in this repository is complete, with no `sorry`;
+editing lifecycles and policies in csd-editor remains. The format `csd-ddd/4`
+declares, on a context, lifecycles of its roots: the attribute whose finite
+value type gives the stages, or none for a lifecycle by presence, and the steps,
+from a stage or from absent, with whether each is fair and the event types it
+emits; on an arrow, whether the consumer glues asynchronously, and policies at
+an entity type of the published language. `Steps.lean`: the order that a step
+relation on a finite type generates, computed by rounds of finite sets and equal
+to the reflexive transitive closure (`StateSpace.ofSteps`, `ofSteps_le_iff`), so
+the steps of a lifecycle generate its order by construction. `Policies.lean`: a
+lifecycle whose steps reach every stage from absent is a lifecycle of
+`Lifecycle.lean` (`Stages.lifecycle`); a stage of the owner or of a consumer
+maps to a stage of the published language through the image of the attribute, a
+path of conversions, and the map must be monotone; the owner and each consumer
+with a lifecycle glue as a comma or a pullback (`pullback.step`). The consumer
+follows (`Follows`) when each published stage reachable from the view of one of
+its stages is the view of a stage reachable from it; the check is sound
+(`follows_of_followWitness`), and a failure names such a stage. A policy holds a
+formula from the states where its condition holds, or makes a condition
+inevitable; it is checked on the states of one aggregate, the check is sound
+(`Policy.holds_of_check`, `Policy.inevitably_of_check`) and extends to every
+family of aggregates (`Policy.holds_family`, `Policy.inevitably_family`).
+`MapDoc.behaviour` lists the claims, which `csd-check` reports with the others.
+The example map declares the lifecycle of an order, read from its status, with
+the timeout as a fair step, the invoices of Payments by presence, and the
+policies of `OrderLifecycle.lean` and `Liveness.lean` on the asynchronous arrow
+from the published language of Orders into Payments: its nine claims about
+behaviour hold, in the kernel (`map_behaviour`). `brokenMap` adds a consumer
+whose bills cannot be cancelled, which does not follow, and a liveness policy
+without a fair step, which fails; `lifecycleMap` fails one claim of each other
+kind. `csd-export` writes the example map to `cli/test/example-map.json`, and
+`cli/test/check_report.py` checks the claims that `csd-check` reports on it.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
@@ -1746,7 +1784,7 @@ Dependencies: item 3 uses the composite translations of item 1; phase 5 uses
 the gluing along a kernel and the finite states of phase 4; item 6 uses the
 covering theorem of item 3 and the machines of phase 5; item 7 uses the
 certificates of phase 4, and item 8 the certificates and the executable of
-item 7. Items 1 to 20 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
+item 7. Items 1 to 20 are done, and item 21 but its part in csd-editor. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
 the keys of item 11 and the conversions of item 13; item 15 uses items 13 and
 14, so that the closure is proved once, on attributed states, and carried to
 states with conversions by their equivalence;
@@ -2382,3 +2420,34 @@ Next step 20:
 - Inevitability is a topology on the tree of runs, not on the state space, which
   forgets the runs: forcing at the root of a state is what relates the two
   (`beth_always_root`).
+
+Next step 21:
+
+- Stages are the values of an attribute of the root with a finite value type, an
+  enumeration or `bool`, so the data gives the current stage, as in item 19; a
+  lifecycle without an attribute is read by presence, with the one stage
+  `present`. Absent is not a stage.
+- The order of the stages is not declared: it is the one the steps generate. A
+  stage that no step reaches from absent is a problem (`unreachedStage`).
+- A step emits event types; an event type has occurred at a stage at or after a
+  stage that a step emitting it enters. Occurrences are abstracted by stages, as
+  in item 19.
+- The stage that a published language shows of a stage of the owner or of a
+  consumer is read through the image of the attribute of the published language,
+  a path of conversions applied to the stage as a literal; a published language
+  without a lifecycle on an entity type is read by presence. A map that is not
+  monotone is a problem, not a coarser order.
+- Policies on an arrow name an entity type of the published language: the
+  states are those of one aggregate, the owner's root and the consumer's glued
+  over it. Aggregates are independent, so the check on one aggregate is the
+  check on every family (`Formula.holds_every_members`, `inevitably_pi`).
+- A policy that holds a formula is checked as `□ when → φ` at every state; a
+  liveness policy by `stuck` from every state where its condition holds. The
+  check of liveness is sound and not complete: a failure lists the states
+  `stuck` keeps, not a fair run that avoids the condition.
+- A consumer that does not follow is reported with a stage and the published
+  stage it cannot follow, not with a run. The fair steps of a gluing are the fair
+  steps of its parts (`comma.step`, `pullback.step` of the fair steps).
+- The format is `csd-ddd/4`: a checker of version 3 would pass a document without
+  checking its lifecycles and policies, instead of refusing it. The Julia side
+  reads version 4 and ignores the new keys; its certificate is unchanged.

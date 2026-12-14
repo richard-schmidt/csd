@@ -16,7 +16,11 @@ that keep names, arrows that include their source and keep names, published
 languages that go to roots, no cycle, and declared route equations that hold. The
 schema of each context is its full schema, with the declarations of the contexts
 it includes (`DDD.MapDoc.fullSchema`). A document that passes all of them is a context map
-(`DDD.MapDoc.contextMap`). The literals of the states of a certificate are read in
+(`DDD.MapDoc.contextMap`). Its claims about behaviour follow
+(`DDD.MapDoc.behaviour`): its lifecycles reach their stages, the stages of owners
+and consumers go monotonically to the published stages, each consumer follows its
+published language, and each policy holds, checked on the states of one aggregate
+(`DDD.Policy.check`). The literals of the states of a certificate are read in
 normal form.
 
 The executable `csd-check` (`lakefile.toml`) is this program compiled to native
@@ -69,7 +73,7 @@ def main (args : List String) : IO UInt32 := do
   | .ok (c, map?) =>
     let rs := c.claims.map fun cl => (cl, c.result cl)
     let conds := match map? with
-      | some M => M.conditions
+      | some M => M.conditions ++ M.behaviourLines
       | none => []
     let failed := (rs.filter fun r => !r.2.1).length + (conds.filter fun r => !r.2.1).length
     let total := c.claims.length + conds.length

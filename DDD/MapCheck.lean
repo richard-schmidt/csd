@@ -1,5 +1,6 @@
 import DDD.Report
 import DDD.ContextMap
+import DDD.Policies
 
 /-!
 # Context map documents as context maps
@@ -43,7 +44,11 @@ value types, each context with the problems of its schema and of the event types
 it publishes, each arrow with the problems of its claims and of its kernel,
 including and publishing conditions, and the map with the problems of its names,
 cycles and route equations. An event type whose context the document does not
-have is a problem of the map.
+have is a problem of the map. The claims about behaviour (`MapDoc.behaviour`,
+`Policies.lean`) are listed with the context or the arrow they belong to, under
+`behaviour`, each with its sentence and whether it holds, and their problems are
+problems of that context or arrow; a claim about a context or an arrow that the
+document does not have belongs to the map.
 -/
 
 namespace DDD
@@ -354,9 +359,24 @@ def conditions : List (String × Bool × List Json) :=
    ("the map has no cycle", M.checkAcyclic, M.cycleProblems),
    ("the declared route equations hold", M.checkRoutes, M.routeProblems)]
 
+/-- The claims about behaviour, each with its sentence, its check and its
+problems, for the output of `csd-check`. -/
+def behaviourLines : List (String × Bool × List Json) :=
+  M.behaviour.map fun b => (b.describe, b.ok, b.problems)
+
+/-- The claims about behaviour that belong to no context and no arrow of the
+document. -/
+def mapBehaviour : List BehaviourClaim :=
+  M.behaviour.filter fun b => b.context.isNone && b.arrow.isNone
+
 /-- The conditions on the map as a whole hold. -/
 def mapOk : Bool :=
-  M.checkNames && M.checkAcyclic && M.checkRoutes && M.eventProblems.isEmpty
+  M.checkNames && M.checkAcyclic && M.checkRoutes && M.eventProblems.isEmpty &&
+    M.mapBehaviour.all (·.ok)
+
+/-- The claims about behaviour as listed in the report. -/
+def behaviourJson (bs : List BehaviourClaim) : Json :=
+  Json.arr (bs.map fun b => Json.mkObj [("claim", .str b.describe), ("ok", .bool b.ok)]).toArray
 
 /-- The report of a context map document: the list of value types, each context
 with the problems of its well-formedness and of its value types, each arrow with
@@ -368,23 +388,32 @@ def report : Json :=
   let (typesOk, typeProblems) := c.result .valueTypes
   let valueTypes := Json.mkObj [("ok", .bool typesOk),
     ("problems", Json.arr typeProblems.toArray)]
+  let bs := M.behaviour
   let contexts := M.contexts.map fun ctx =>
     let (ok₁, ps₁) := c.result (.wellFormed ctx.1)
     let (ok₂, ps₂) := c.result (.declared ctx.1)
     let evs := (M.events.filter fun e => e.1 == ctx.1).map fun e => c.result (.eventType e.1 e.2)
-    Json.mkObj [("name", .str ctx.1), ("ok", .bool (ok₁ && ok₂ && evs.all (·.1))),
+    let own := bs.filter fun b => b.context == some ctx.1
+    Json.mkObj [("name", .str ctx.1),
+      ("ok", .bool (ok₁ && ok₂ && evs.all (·.1) && own.all (·.ok))),
       ("problems", Json.arr (ps₁ ++ ps₂ ++
-        (evs.flatMap (·.2)).filter fun p => !ps₁.contains p).toArray)]
+        ((evs.flatMap (·.2)).filter fun p => !ps₁.contains p) ++ own.flatMap (·.problems)).toArray),
+      ("behaviour", behaviourJson own)]
   let arrows := M.arrows.map fun a =>
     let (ok₁, ps₁) := c.result (.translation a.2.1 a.2.2.1 a.2.2.2)
     let (ok₂, ps₂) := c.result (.keysKept a.2.1 a.2.2.1 a.2.2.2)
+    let own := bs.filter fun b => b.arrow == some a.1
     Json.mkObj [("name", .str a.1), ("source", .str a.2.1), ("target", .str a.2.2.1),
-      ("ok", .bool (ok₁ && ok₂ && M.kernelOk a && M.includeOk a && M.publishOk a)),
+      ("ok", .bool (ok₁ && ok₂ && M.kernelOk a && M.includeOk a && M.publishOk a &&
+        own.all (·.ok))),
       ("problems", Json.arr (ps₁ ++ (ps₂.filter fun p => !ps₁.contains p) ++
-        M.kernelProblems a ++ M.includeProblems a ++ M.publishProblems a).toArray)]
+        M.kernelProblems a ++ M.includeProblems a ++ M.publishProblems a ++
+        own.flatMap (·.problems)).toArray),
+      ("behaviour", behaviourJson own)]
   let map := Json.mkObj [("ok", .bool M.mapOk),
     ("problems", Json.arr (M.nameProblems ++ M.cycleProblems ++ M.routeProblems ++
-      M.eventProblems).toArray)]
+      M.eventProblems ++ M.mapBehaviour.flatMap (·.problems)).toArray),
+    ("behaviour", behaviourJson M.mapBehaviour)]
   let failed := (valueTypes :: map :: contexts ++ arrows).filter fun j =>
     j.getObjValD "ok" != .bool true
   Json.mkObj [("format", .str formatVersion), ("kind", .str "mapReport"),

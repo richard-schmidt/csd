@@ -16,11 +16,15 @@ import DDD.Examples.Integration
   arrow that does not keep a key, an arrow to a missing context, an arrow out of
   a kernel that renames, an arrow that includes its source and renames, a
   published language that reaches a member of an aggregate, two contexts on a
-  cycle, two declared route equations that do not hold, and two event types that
-  are none (`brokenMap`). `cli/CsdExport.lean` writes it to
+  cycle, two declared route equations that do not hold, two event types that
+  are none, a consumer of a published language that does not follow it, a
+  policy that fails and an arrow marked as asynchronous out of a context that is
+  no published language (`brokenMap`). `cli/CsdExport.lean` writes it to
   `cli/test/broken-map.json`, which CI checks with `csd-check --json`.
 - Documents with a published language that merges entity types (`mergedMap`) and
   with names declared twice (`twiceMap`).
+- A document with the other problems of lifecycles, stage maps and policies, one
+  claim of each kind failing (`lifecycleMap`).
 -/
 
 set_option linter.hashCommand false
@@ -134,6 +138,57 @@ def lines : Schema where
 def thing : Schema where
   entities := ["Thing"]
 
+/-- Sales: orders with a status. -/
+def sales : Schema where
+  entities := ["Order"]
+  attrs := [⟨"status", "Order", .named "OrderStatus"⟩]
+  aggregates := [⟨"Order", []⟩]
+
+/-- The published language of Sales: an order is open or closed. -/
+def salesPL : Schema where
+  entities := ["Order"]
+  attrs := [⟨"phase", "Order", .named "Phase"⟩]
+  aggregates := [⟨"Order", []⟩]
+
+/-- Billing: bills, with the status of their order. -/
+def billing : Schema where
+  entities := ["Bill"]
+  attrs := [⟨"status", "Bill", .named "OrderStatus"⟩]
+  aggregates := [⟨"Bill", []⟩]
+
+/-- SalesPL → Sales: the phase of an order is the phase of its status. -/
+def salesPublish : Translation where
+  gens := [⟨"Order", "phase", ["status", "phase"]⟩]
+
+/-- SalesPL → Billing: an order is a bill, its phase the phase of the bill's
+status. -/
+def billingView : Translation where
+  entities := [("Order", "Bill")]
+  gens := [⟨"Order", "phase", ["status", "phase"]⟩]
+
+/-- The lifecycle of an order of Sales: placed, then paid and shipped, or
+cancelled. -/
+def salesOrder : LifecycleDecl where
+  root := "Order"
+  attr := some "status"
+  steps := [{ source := none, target := "placed" }, { source := some "placed", target := "paid" },
+    { source := some "paid", target := "shipped" },
+    { source := some "placed", target := "cancelled" }]
+
+/-- The published lifecycle: open, then closed. -/
+def publishedOrder : LifecycleDecl where
+  root := "Order"
+  attr := some "phase"
+  steps := [{ source := none, target := "open" }, { source := some "open", target := "closed" }]
+
+/-- The lifecycle of a bill: placed, then paid. It does not reach the stages
+shipped and cancelled, and from a placed bill it cannot follow the order when the
+order is cancelled. -/
+def bill : LifecycleDecl where
+  root := "Bill"
+  attr := some "status"
+  steps := [{ source := none, target := "placed" }, { source := some "placed", target := "paid" }]
+
 /-- A list of value types with an empty enumeration and a built-in name; contexts,
 one of them broken, one with undeclared value types and one marked as a kernel;
 and arrows: the valid translation into Payments, the failing one, one that does
@@ -143,14 +198,23 @@ entity type to a member of the invoice aggregate, and two that form a cycle. Two
 route equations are declared: one between two routes with different translations,
 one whose right side names no arrow. Two event types: one named after an entity
 type of its context, and one that refers to a refund, a member of the payment
-aggregate. -/
+aggregate. Sales publishes the phase of its orders, and Billing, which glues
+asynchronously, does not follow it: a bill cannot be cancelled. The policy that a
+bill is inevitably paid fails, as no step is fair; and the arrow `ping`, marked as
+asynchronous, consumes no published language. -/
 def brokenMap : MapDoc where
   valueTypes := { decls := [("PaymentMethod", .enum ["card", "invoice", "transfer"]),
-    ("Size", .enum []), ("string", .over .string)] }
+                    ("Size", .enum []), ("string", .over .string),
+                    ("OrderStatus", .enum ["placed", "paid", "shipped", "cancelled"]),
+                    ("Phase", .enum ["open", "closed"])],
+                  tables := [⟨"phase", .named "OrderStatus", .named "Phase",
+                    [("placed", "open"), ("paid", "open"), ("shipped", "closed"),
+                      ("cancelled", "closed")]⟩] }
   contexts := [("OrdersPL", Orders.published, false), ("Payments", Payments.schema, false),
     ("Broken", broken, false), ("Untyped", untyped, false),
     ("Customers", Integration.customers, true), ("Lines", lines, false),
-    ("Ping", thing, false), ("Pong", thing, false), ("Prices", { entities := [] }, false)]
+    ("Ping", thing, false), ("Pong", thing, false), ("Prices", { entities := [] }, false),
+    ("Sales", sales, false), ("SalesPL", salesPL, false), ("Billing", billing, false)]
   arrows := [("billing", "OrdersPL", "Payments", Integration.ordersPayments),
     ("billingToShipping", "OrdersPL", "Payments", Integration.ordersPaymentsBillToShipTo),
     ("streetToCity", "OrdersPL", "Payments", streetToCity),
@@ -158,11 +222,17 @@ def brokenMap : MapDoc where
     ("payers", "Customers", "Payments", { entities := [("Customer", "Payer")] }),
     ("publishLines", "Lines", "Payments", {}),
     ("ping", "Ping", "Pong", {}), ("pong", "Pong", "Ping", {}),
-    ("pricesRenamed", "Prices", "Lines", { entities := [("Price", "Cost")] })]
-  published := ["publishLines"]
+    ("pricesRenamed", "Prices", "Lines", { entities := [("Price", "Cost")] }),
+    ("salesPublish", "SalesPL", "Sales", salesPublish),
+    ("billingView", "SalesPL", "Billing", billingView)]
+  published := ["publishLines", "salesPublish"]
   included := ["pricesRenamed"]
   events := [("OrdersPL", { name := "Order", refs := [("order", "Order")] }),
     ("Payments", { name := "Refunded", refs := [("refund", "Refund")] })]
+  lifecycles := [("Sales", salesOrder), ("SalesPL", publishedOrder), ("Billing", bill)]
+  asynchronous := ["ping", "billingView"]
+  policies := [("billingView", "Order",
+    { name := "billPaid", claim := .inevitably (.stage "Billing" ["paid"]) })]
   routeEqns := [(["billing"], ["streetToCity"]), (["billing"], ["nowhere"])]
 
 /-- The kinds of the problems of the entries of a report, with their names and
@@ -186,7 +256,8 @@ def summary (entries : Json) : List (String × Bool × List String) :=
      "subtypeEntity", "subtypeReference"]),
    ("Untyped", false, ["undeclaredValueType", "nestedOptional"]),
    ("Customers", true, []), ("Lines", true, []), ("Ping", true, []), ("Pong", true, []),
-   ("Prices", true, [])]
+   ("Prices", true, []), ("Sales", true, []), ("SalesPL", true, []),
+   ("Billing", false, ["unreachedStage", "unreachedStage"])]
 
 #guard summary (Json.arr #[(brokenMap.report.getObjValD "valueTypes").setObjVal! "name" ""]) ==
   [("", false, ["emptyEnumeration", "builtinTypeName"])]
@@ -195,13 +266,15 @@ def summary (entries : Json) : List (String × Bool × List String) :=
   [("billing", true, []), ("billingToShipping", false, ["equationImage"]),
    ("streetToCity", false, ["keyNotKept"]), ("dangling", false, ["unknownSchema"]),
    ("payers", false, ["kernelTranslation"]), ("publishLines", false, ["publishedMember"]),
-   ("ping", true, []), ("pong", true, []), ("pricesRenamed", false, ["includeTranslation"])]
+   ("ping", false, ["asynchronousArrow"]), ("pong", true, []),
+   ("pricesRenamed", false, ["includeTranslation"]), ("salesPublish", true, []),
+   ("billingView", false, ["notFollowing", "policyFails"])]
 
 -- The map as a whole: the cycle, and the two declared equations.
 #guard summary (Json.arr #[(brokenMap.report.getObjValD "map").setObjVal! "name" ""]) ==
   [("", false, ["cycle", "routeEquation", "routeEquation"])]
 
-#guard brokenMap.report.getObjValD "failed" == (12 : Nat)
+#guard brokenMap.report.getObjValD "failed" == (15 : Nat)
 
 -- The conditions on the map: the names are distinct, and the other five fail.
 #guard brokenMap.conditions.map (·.2.1) == [true, false, false, false, false, false]
@@ -234,6 +307,60 @@ def twiceMap : MapDoc where
 
 #guard summary (Json.arr #[(twiceMap.report.getObjValD "map").setObjVal! "name" ""]) ==
   [("", false, ["duplicateContext", "duplicateArrow"])]
+
+/-! ## Lifecycles and policies -/
+
+/-- The value types of `brokenMap` that are sound: statuses, phases and the table
+between them. -/
+def statusTypes : TypeList :=
+  { decls := brokenMap.valueTypes.decls.drop 3, tables := brokenMap.valueTypes.tables }
+
+/-- Lifecycles and policies with the other problems of behaviour: Sales declares
+two lifecycles of an order, one with an attribute it does not have; SalesPL
+declares a lifecycle of an entity type it does not have; Billing names a stage and
+emits an event type it does not have; Store publishes SalesPL without a lifecycle
+of the order; `rawView` reads the phase from the status without converting it; in
+Returns a shipped bill can be placed again, which takes a closed order back to
+open; a lifecycle of a context the document does not have; and policies on a
+publishing arrow, over a part the states do not have, and on an arrow whose
+stages are not published. -/
+def lifecycleMap : MapDoc where
+  valueTypes := statusTypes
+  contexts := [("Sales", sales, false), ("SalesPL", salesPL, false), ("Billing", billing, false),
+    ("Store", sales, false), ("Returns", billing, false)]
+  arrows := [("salesPublish", "SalesPL", "Sales", salesPublish),
+    ("billingView", "SalesPL", "Billing", billingView),
+    ("rawView", "SalesPL", "Billing",
+      { billingView with gens := [⟨"Order", "phase", ["status"]⟩] }),
+    ("storePublish", "SalesPL", "Store", salesPublish),
+    ("returnsView", "SalesPL", "Returns", billingView)]
+  published := ["salesPublish", "storePublish"]
+  lifecycles := [("Sales", salesOrder), ("Sales", { root := "Order", attr := some "size" }),
+    ("SalesPL", publishedOrder), ("SalesPL", { root := "Missing" }),
+    ("Billing", { bill with steps := salesOrder.steps ++
+      [{ source := some "placed", target := "lost", emits := ["Gone"] }] }),
+    ("Returns", { bill with steps := salesOrder.steps ++
+      [{ source := some "shipped", target := "placed" }] }),
+    ("Nowhere", { root := "Order" })]
+  policies := [
+    ("salesPublish", "Order", { name := "owner", claim := .inevitably .tt }),
+    ("billingView", "Order",
+      { name := "shipping", claim := .holds (.always (.present "Shipping")) }),
+    ("rawView", "Order", { name := "raw", claim := .inevitably .tt })]
+
+#guard lifecycleMap.behaviourLines.map (fun l => (l.2.1, l.2.2.map fun (p : Json) =>
+    (p.getObjValAs? String "kind").toOption.getD "")) ==
+  [(false, ["duplicateLifecycle"]), (false, ["duplicateLifecycle", "lifecycleAttribute"]),
+   (true, []), (false, ["lifecycleRoot", "unreachedStage"]),
+   (false, ["unknownEvent", "unknownStage"]), (true, []), (false, ["unknownSchema"]),
+   (true, []), (false, ["missingLifecycle"]),
+   (true, []), (false, ["stageNotPublished", "stageNotPublished", "stageNotPublished",
+     "stageNotPublished"]), (false, ["stageMapNotMonotone"]),
+   (false, ["policyUnchecked"]), (false, ["policyCondition"]), (false, ["policyUnchecked"])]
+
+-- The lifecycle of a context the document does not have belongs to the map.
+#guard summary (Json.arr #[(lifecycleMap.report.getObjValD "map").setObjVal! "name" ""]) ==
+  [("", false, ["unknownSchema"])]
 
 -- The document round-trips through its JSON text.
 #guard match Json.parse brokenMap.toJson.compress >>= MapDoc.ofJson with

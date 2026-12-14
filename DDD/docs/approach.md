@@ -975,13 +975,17 @@ keeps keys, the restriction of a state that passes the key check passes it
 ### The exchange format
 
 `DDD/Json.lean` writes the deep data as JSON with the format identifier
-`csd-ddd/2` and reads `csd-ddd/1` as well, which it extends: schemas, with
+`csd-ddd/4` and reads versions 1 to 3 as well, which it extends: schemas, with
 generators named `Entity.name`; translations; context maps (`MapDoc`), with
-contexts with the event types they publish, named arrows, kernel flags, the arrows
-marked as publishing and route equations; finite states, with literal values (`Lit`: integers, text and
-booleans); and homomorphisms. Version 2 adds translations that convert, the
-publishing mark, event types, and the claims `keysKept`, `agreement`,
-`conformance`, `normalForm`, `eventType` and `occurrence`. Descriptions, an
+contexts with the event types they publish and the lifecycles of their roots,
+named arrows, kernel flags, the arrows marked as publishing, including or gluing
+asynchronously, with their policies, and route equations; finite states, with
+literal values (`Lit`: integers, text and booleans); and homomorphisms. Version 2
+adds translations that convert, the publishing mark, event types, and the claims
+`keysKept`, `agreement`, `conformance`, `normalForm`, `eventType` and
+`occurrence`; version 3 the arrows that include their source; version 4
+lifecycles, with their steps, fair or not, and the event types they emit,
+asynchronous gluing and policies. Descriptions, an
 optional `doc` on contexts, arrows, event types, value types and fields and the
 `entityDocs` of a schema, are for the people and programs that read a model; the
 readers ignore them. Reading back what was written gives the same data
@@ -1074,6 +1078,27 @@ together with the conditions on the map (`DDD/MapCheck.lean`):
 - each declared route equation names two routes between the same contexts whose
   composite translations induce the same functor (`checkRouteEqn`).
 
+The claims of a document about behaviour (`MapDoc.behaviour`, `DDD/Policies.lean`)
+are reported with them, each with its context or its arrow:
+
+- each lifecycle names a root, an attribute with a finite value type and its
+  stages, reaches every stage from absent, and emits event types that a
+  published language of its context publishes;
+- the stages of the owner of a published language with a lifecycle, and of each
+  consumer with a lifecycle, map monotonically to the published stages, and each
+  consumer follows (`Follows`);
+- each policy holds on the states of one aggregate, the owner's lifecycle alone
+  or glued with a consumer's, and so for every family of aggregates
+  (`Policy.holds_family`, `Policy.inevitably_family`);
+- each arrow marked as asynchronous goes out of a published language into a
+  consumer.
+
+They are not conditions of `MapDoc.check`: a document whose claims about
+behaviour fail is still a context map. The example map declares the lifecycles,
+fair steps and policies of `Examples/OrderLifecycle.lean` and
+`Examples/Liveness.lean`, and its claims about behaviour hold in the kernel
+(`Exchange.map_behaviour`).
+
 A document that passes all of them (`MapDoc.check`) is a context map on its
 contexts (`MapDoc.contextMap`), with its declared route equations and kernels;
 each of its contexts embeds into the lax integration fully faithfully
@@ -1097,13 +1122,18 @@ claim or condition is followed by the messages of its problems.
   not keep the key of a value object (problem `keyNotKept`), an arrow to a
   missing context, an arrow out of a kernel that renames (`kernelTranslation`), a
   published language that reaches a member of an aggregate (`publishedMember`),
-  two contexts on a cycle (`cycle`) and two declared equations that do not hold
-  (`routeEquation`);
+  two contexts on a cycle (`cycle`), two declared equations that do not hold
+  (`routeEquation`), a consumer that does not follow its published language
+  (`notFollowing`), a liveness policy without a fair step (`policyFails`) and an
+  arrow marked as asynchronous out of a context that is no published language
+  (`asynchronousArrow`);
 - maps with a published language that merges entity types (`entitiesMerged`) and
-  with names declared twice (`duplicateContext`, `duplicateArrow`).
+  with names declared twice (`duplicateContext`, `duplicateArrow`);
+- a map with the other problems of lifecycles, stage maps and policies.
 
-`csd-export` writes that map to `cli/test/broken-map.json`, and CI checks the
-output of `csd-check --json` on it with `cli/test/check_report.py`.
+`csd-export` writes that map and the example map to `cli/test/broken-map.json`
+and `cli/test/example-map.json`, and CI checks the output of `csd-check --json`
+on them with `cli/test/check_report.py`.
 
 ### The Julia side
 
@@ -1141,8 +1171,9 @@ of `Examples/Conversions.lean`, whose results `apply_lit` computes as
 `TypeList.applyLit` does, and its path equalities, passed on as claims. All 85
 claims pass `csd-check`.
 
-CI checks that the exported workspace and broken map equal the committed
-`julia/data/workspace.json` and `cli/test/broken-map.json`, runs `julia/run.jl`
+CI checks that the exported workspace, broken map and example map equal the
+committed `julia/data/workspace.json`, `cli/test/broken-map.json` and
+`cli/test/example-map.json`, runs `julia/run.jl`
 and the Julia tests, checks that the certificate it writes equals the committed
 `julia/out/certificate.json`, runs `csd-check` on it, and checks its reports:
 
@@ -1475,6 +1506,7 @@ are outside the library.*
 | `AggregateMachine.lean` | `Violation`, `FinState.violations`, `glueFamily`, `violations_glue`, `glue_parts`, `aggregateMachine`, `dispatch`, `contextMachine` |
 | `Behaviour.lean` | `StateSpace`, `GeneratedBy`, `le_iff_of_generatedBy`, `StateMap`, `Formula`, `holds_mono`, `holds_not_not`, `ex_le_iff`, `le_all_iff`, `comma`, `pullback`, `Follows`, `Explains`, `comma_restorable`, `comma_fst_follows`, `pullback_fst_follows`, `pull_always`, `comma.settles`, the Beck–Chevalley theorems, `Entities`, `StateSpace.pi`, `holds_every_members`, `holds_every_alive`, `holds_not_not_every_members`, `holds_not_not_every_alive`, `StateSpace.sub` |
 | `Lifecycle.lean` | `presence`, `Lifecycle`, `Reads`, `byPresence`, `present`, `present_view`, `present_eq_of_agree`, `present_le_of_size_le`, `occurrence_present`, `asyncState`, `syncState`, `occurrences` |
+| `Steps.lean` | `reachSet`, `StateSpace.ofSteps`, `reachSet_fix`, `ofSteps_le_iff`, `ofSteps_step_le` |
 | `Runs.lean` | `Run`, `Run.Fair`, `Inevitably`, `inevitably_of_not_not`, `not_not_iff_inevitably`, `stuck`, `inevitably_of_stuck`, `not_inevitably_of_stays`, `Run.fair_of_stays`, `comma.step`, `Delay`, `Delay.state`, `StateSpace.pi.step`, `Run.proj_fair`, `inevitably_proj`, `inevitably_pi` |
 | `KripkeJoyal.lean` | `Truth`, `Truth.himp`, `le_himp_iff`, `Truth.comap`, `Domain`, `Truth.any`, `Truth.every`, `any_le_iff`, `le_every_iff`, `StateSpace.Stage`, `Truth.pull`, `ex_le_iff`, `le_all_iff`, `Formula.interp`, `holds_interp`, `kripkeJoyal` |
 | `Beth.lean` | `Node`, `Run.Through`, `Run.prefix`, `Barred`, `barTopology`, `barTopology_fair_mono`, `holds_sheafify`, `isSheaf_iff_closed`, `LocalFormula`, `beth`, `sheafInterp`, `beth_iff_sheafInterp`, `isSheaf_sheafInterp`, `beth_always_of_holds`, `beth_always_root` |
@@ -1497,10 +1529,11 @@ are outside the library.*
 | `LitInterp.lean` | `TypeList.Fits`, `convLit_fits`, `applyLit_basic`, `litInterp`, `applyLit_litInterp`, `applyLit_eq_of_vPathEq`, `fits_of_normalize` |
 | `VData.lean` | `FinState.evalV`, `evalV_vmor`, `vrestrict`, `vrestrict_check`, `vrestrictIso` |
 | `LitData.lean` | `FinState.mapVals`, `fit`, `evalLit`, `vrestrictLit`, `mapVals_vrestrict`, `IsVRestriction`, `isVRestriction_vrestrictLit`, `Agrees`, `agrees_of_vrestrictLit_eq`, `ConformsTo`, `conformsTo_of_hom` |
-| `Json.lean` | the exchange format `csd-ddd/2` |
+| `Json.lean` | the exchange format `csd-ddd/4` |
 | `Certificate.lean` | `Schema.isoOfPerm`, `Gluing.isPushout_of_perm`, claims, `checkClaim_sound` |
 | `Problems.lean` | `Schema.problems`, `problems_eq_nil_iff`, `Translation.problems`, `Translation.vproblems`, their sentences |
 | `Report.lean` | problems as JSON, `Certificate.explain`, `Certificate.report`, `MapDoc.certificate` |
+| `Policies.lean` | `Stages`, `Stages.lifecycle`, `Resolved`, `stageImage`, `stageMap?`, `followWitness`, `follows_of_followWitness`, `Glued`, `Space`, `Policy.check`, `Policy.holds_of_check`, `Policy.inevitably_of_check`, `Policy.holds_family`, `Policy.inevitably_family`, `MapDoc.behaviour` |
 | `MapCheck.lean` | the conditions on a document (`checkNames`, `checkKernels`, `checkPublished`, `checkAcyclic`, `checkRoutes`), `MapDoc.check`, `MapDoc.contextMap`, `nonInterference`, `publishes`, `MapDoc.report` |
 | `Examples/Catalog.lean` | a free schema with a cycle; CatalogPL |
 | `Examples/Orders.lean` | an acyclic schema with two equations; OrdersPL and a failing one |

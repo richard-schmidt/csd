@@ -1,7 +1,9 @@
 # Julia side of the DDD library
 
 Catlab computes; Lean checks. `src/CsdDDD.jl` reads and writes the exchange
-format of `DDD/Json.lean` (`csd-ddd/2`, and `csd-ddd/1` on reading):
+format of `DDD/Json.lean`. It writes `csd-ddd/2` and reads versions 1 to 4; the
+arrows that include their source (version 3) and the lifecycles, asynchronous
+arrows and policies (version 4) are read by `csd-check`, not here:
 
 - schemas as acsets on a schema of schemas, with equations, aggregates and
   value objects; gluing along a kernel is a pushout of acsets

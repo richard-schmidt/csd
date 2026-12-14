@@ -6,8 +6,8 @@ import Lean.Data.Json
 # The exchange format
 
 JSON for the deep data, shared with the Julia side. Every document carries a
-format identifier: `formatVersion`, `csd-ddd/3`, is written, and the readers also
-accept `csd-ddd/1` and `csd-ddd/2` (`readableFormats`), of which it is an
+format identifier: `formatVersion`, `csd-ddd/4`, is written, and the readers also
+accept `csd-ddd/1` to `csd-ddd/3` (`readableFormats`), of which it is an
 extension. Version 2 adds translations that send an attribute to a path ending in
 conversions, arrows marked as publishing, event types, and the claims `keysKept`,
 `agreement`, `conformance`, `normalForm`, `eventType` and `occurrence`; a reader of
@@ -15,7 +15,10 @@ version 1 refuses a document of version 2 instead of reporting its arrows as
 invalid. Version 3 adds arrows marked as including (`includes`): the target of
 such an arrow holds the declarations of its source without listing them
 (`Includes.lean`), and a reader of version 2 refuses the document instead of
-reporting the declarations it does not list as missing.
+reporting the declarations it does not list as missing. Version 4 adds
+lifecycles, arrows that glue asynchronously and policies (`Policies.lean`); a
+reader of version 3 refuses the document instead of passing it without checking
+them.
 
 - Value types: `"int"`, `"decimal"`, `"string"`, `"date"`, `"uuid"`, `"bool"`,
   `"datetime"`, `"timestamp"`, `"time"`, `"duration"`, `{"named": n}` and
@@ -35,12 +38,27 @@ reporting the declarations it does not list as missing.
 - An event type (`EventType`): `name`, `references` (`name`, `target`) and
   `attributes` (`name`, `type`).
 - A context map (`MapDoc`): `valueTypes`, `contexts` (`name`, `schema`,
-  `kernel`, and `events`, the event types the context publishes), `arrows`
-  (`name`, `source`, `target`, `translation`, `publishes`, true when the source
-  is a published language of the target, and `includes`, true when the target
-  holds the declarations of the source without listing them), and
-  `routeEquations` (`lhs`, `rhs`, lists of arrow names). `publishes` and
-  `includes` are false when absent.
+  `kernel`, `events`, the event types the context publishes, and `lifecycles`),
+  `arrows` (`name`, `source`, `target`, `translation`, `publishes`, true when the
+  source is a published language of the target, `includes`, true when the target
+  holds the declarations of the source without listing them, `asynchronous`,
+  true when the target, a consumer of a published language, glues with its owner
+  asynchronously, and `policies`), and `routeEquations` (`lhs`, `rhs`, lists of
+  arrow names). `publishes`, `includes` and `asynchronous` are false when absent.
+- A lifecycle (`LifecycleDecl`): `root`, an entity type of the context;
+  `attribute`, the name of an attribute of the root whose value type is finite
+  and whose values are the stages, or absent for a lifecycle by presence, whose
+  one stage is `present`; `steps` (`from`, a stage, or `null` for an entity
+  created at `to`; `to`; `fair`, false when absent; `emits`, the names of the
+  event types the step emits); and `policies` over the stages of the root.
+- A policy (`Policy`): `name`; `when`, a condition (`StatePred`), true when
+  absent; and either `holds`, a formula (`PolicyFormula`), or `inevitably`, a
+  condition. The policies of an arrow also name the `root`, an entity type of
+  the published language. Conditions: `true`, `false`, `"consistent"`,
+  `{"stage": context, "in": stages}`, `{"present": context}`, `{"occurred":
+  event}`, `{"and": list}`, `{"or": list}` and `{"not": condition}`. Formulas:
+  `true`, `false`, `{"always": condition}`, `{"and": list}`, `{"or": list}`,
+  `{"implies": [formula, formula]}` and `{"not": formula}`.
 - A finite state, relative to its schema: `entities` (`type`, `count`),
   `references` and `attributes` (`name`, `column`). Entities are numbered from 0.
   Attribute values are literals (`Lit`): JSON integers, strings, booleans and
@@ -66,10 +84,10 @@ namespace DDD
 open Lean
 
 /-- The format identifier of the documents. -/
-def formatVersion : String := "csd-ddd/3"
+def formatVersion : String := "csd-ddd/4"
 
 /-- The format identifiers the readers accept. -/
-def readableFormats : List String := ["csd-ddd/1", "csd-ddd/2", "csd-ddd/3"]
+def readableFormats : List String := ["csd-ddd/1", "csd-ddd/2", "csd-ddd/3", "csd-ddd/4"]
 
 /-! ## Value types and literals -/
 
@@ -283,14 +301,191 @@ def EventType.fromJson (j : Json) : Except String EventType := do
     pure (← a.getObjValAs? String "name", ← ValueType.fromJson (← a.getObjVal? "type"))
   pure { name, refs, attrs }
 
+/-! ## Lifecycles and policies -/
+
+/-- A step of a declared lifecycle: from a stage, or from absent (`none`), to a
+stage; whether it is fair, a step that the infrastructure guarantees; and the
+event types it emits. -/
+structure StepDecl where
+  source : Option String
+  target : String
+  fair : Bool := false
+  emits : List String := []
+deriving DecidableEq, Repr
+
+/-- A condition on a state of one aggregate: the stage of the part of a context,
+its presence, an event type that has occurred, the consistency of a consumer's
+view with the publication, and the Boolean connectives. -/
+inductive StatePred where
+  | tt
+  | ff
+  | stage (context : String) (stages : List String)
+  | present (context : String)
+  | occurred (event : String)
+  | consistent
+  | and (p q : StatePred)
+  | or (p q : StatePred)
+  | not (p : StatePred)
+deriving DecidableEq, Repr
+
+/-- A formula of the language of `Behaviour.lean` over the states of one
+aggregate, whose atoms are the conditions that hold from a state on. -/
+inductive PolicyFormula where
+  | always (p : StatePred)
+  | tt
+  | ff
+  | and (φ ψ : PolicyFormula)
+  | or (φ ψ : PolicyFormula)
+  | imp (φ ψ : PolicyFormula)
+  | not (φ : PolicyFormula)
+deriving DecidableEq, Repr
+
+/-- What a policy claims: a formula that holds, or a condition that every fair run
+reaches. -/
+inductive PolicyClaim where
+  | holds (φ : PolicyFormula)
+  | inevitably (p : StatePred)
+deriving DecidableEq, Repr
+
+/-- A policy: its name, the condition from which it applies, and its claim. -/
+structure Policy where
+  name : String
+  when : StatePred := .tt
+  claim : PolicyClaim
+deriving DecidableEq, Repr
+
+/-- A lifecycle of a root: the attribute whose values are its stages, or `none`
+for a lifecycle by presence, its steps, and its policies. -/
+structure LifecycleDecl where
+  root : String
+  attr : Option String := none
+  steps : List StepDecl := []
+  policies : List Policy := []
+deriving DecidableEq, Repr
+
+def StepDecl.toJson (d : StepDecl) : Json := Json.mkObj [
+  ("from", match d.source with
+    | some s => .str s
+    | none => .null),
+  ("to", .str d.target), ("fair", .bool d.fair), ("emits", Lean.toJson d.emits)]
+
+def StepDecl.fromJson (j : Json) : Except String StepDecl := do
+  let source ← match j.getObjVal? "from" with
+    | .ok .null | .error _ => pure none
+    | .ok v => some <$> v.getStr?
+  let target ← j.getObjValAs? String "to"
+  let fair := (j.getObjValAs? Bool "fair").toOption.getD false
+  let emits := (j.getObjValAs? (List String) "emits").toOption.getD []
+  pure { source, target, fair, emits }
+
+/-- A conjunction or a disjunction of a list, as nested binary ones. -/
+def StatePred.ofList (unit : StatePred) (op : StatePred → StatePred → StatePred) :
+    List StatePred → StatePred
+  | [] => unit
+  | [p] => p
+  | p :: ps => op p (ofList unit op ps)
+
+def StatePred.toJson : StatePred → Json
+  | .tt => .bool true
+  | .ff => .bool false
+  | .stage c ss => Json.mkObj [("stage", .str c), ("in", Lean.toJson ss)]
+  | .present c => Json.mkObj [("present", .str c)]
+  | .occurred e => Json.mkObj [("occurred", .str e)]
+  | .consistent => .str "consistent"
+  | .and p q => Json.mkObj [("and", Json.arr #[p.toJson, q.toJson])]
+  | .or p q => Json.mkObj [("or", Json.arr #[p.toJson, q.toJson])]
+  | .not p => Json.mkObj [("not", p.toJson)]
+
+partial def StatePred.fromJson : Json → Except String StatePred
+  | .bool true => pure .tt
+  | .bool false => pure .ff
+  | .str "consistent" => pure .consistent
+  | j => match j.getObjVal? "stage", j.getObjVal? "present", j.getObjVal? "occurred",
+      j.getObjValAs? (List Json) "and", j.getObjValAs? (List Json) "or", j.getObjVal? "not" with
+    | .ok c, _, _, _, _, _ => do
+      pure (.stage (← c.getStr?) (← j.getObjValAs? (List String) "in"))
+    | _, .ok c, _, _, _, _ => .present <$> c.getStr?
+    | _, _, .ok e, _, _, _ => .occurred <$> e.getStr?
+    | _, _, _, .ok ps, _, _ => (StatePred.ofList .tt .and) <$> ps.mapM StatePred.fromJson
+    | _, _, _, _, .ok ps, _ => (StatePred.ofList .ff .or) <$> ps.mapM StatePred.fromJson
+    | _, _, _, _, _, .ok p => .not <$> StatePred.fromJson p
+    | _, _, _, _, _, _ => throw s!"not a condition: {j.compress}"
+
+/-- A conjunction or a disjunction of a list, as nested binary ones. -/
+def PolicyFormula.ofList (unit : PolicyFormula)
+    (op : PolicyFormula → PolicyFormula → PolicyFormula) : List PolicyFormula → PolicyFormula
+  | [] => unit
+  | [p] => p
+  | p :: ps => op p (ofList unit op ps)
+
+def PolicyFormula.toJson : PolicyFormula → Json
+  | .always p => Json.mkObj [("always", p.toJson)]
+  | .tt => .bool true
+  | .ff => .bool false
+  | .and φ ψ => Json.mkObj [("and", Json.arr #[φ.toJson, ψ.toJson])]
+  | .or φ ψ => Json.mkObj [("or", Json.arr #[φ.toJson, ψ.toJson])]
+  | .imp φ ψ => Json.mkObj [("implies", Json.arr #[φ.toJson, ψ.toJson])]
+  | .not φ => Json.mkObj [("not", φ.toJson)]
+
+partial def PolicyFormula.fromJson : Json → Except String PolicyFormula
+  | .bool true => pure .tt
+  | .bool false => pure .ff
+  | j => match j.getObjVal? "always", j.getObjValAs? (List Json) "and",
+      j.getObjValAs? (List Json) "or", j.getObjValAs? (List Json) "implies", j.getObjVal? "not" with
+    | .ok p, _, _, _, _ => .always <$> StatePred.fromJson p
+    | _, .ok ps, _, _, _ => (PolicyFormula.ofList .tt .and) <$> ps.mapM PolicyFormula.fromJson
+    | _, _, .ok ps, _, _ => (PolicyFormula.ofList .ff .or) <$> ps.mapM PolicyFormula.fromJson
+    | _, _, _, .ok [φ, ψ], _ => do
+      pure (.imp (← PolicyFormula.fromJson φ) (← PolicyFormula.fromJson ψ))
+    | _, _, _, _, .ok φ => .not <$> PolicyFormula.fromJson φ
+    | _, _, _, _, _ => throw s!"not a formula: {j.compress}"
+
+/-- A policy, with the fields that precede its own (the root of a policy of an
+arrow). -/
+def Policy.toJson (pol : Policy) (pre : List (String × Json) := []) : Json :=
+  Json.mkObj ([("name", .str pol.name)] ++ pre ++
+    (if pol.when = .tt then [] else [("when", pol.when.toJson)]) ++
+    match pol.claim with
+    | .holds φ => [("holds", φ.toJson)]
+    | .inevitably p => [("inevitably", p.toJson)])
+
+def Policy.fromJson (j : Json) : Except String Policy := do
+  let name ← j.getObjValAs? String "name"
+  let when ← match j.getObjVal? "when" with
+    | .ok w => StatePred.fromJson w
+    | .error _ => pure .tt
+  let claim ← match j.getObjVal? "holds", j.getObjVal? "inevitably" with
+    | .ok φ, _ => .holds <$> PolicyFormula.fromJson φ
+    | _, .ok p => .inevitably <$> StatePred.fromJson p
+    | _, _ => throw s!"the policy {name} has neither holds nor inevitably"
+  pure { name, when, claim }
+
+def LifecycleDecl.toJson (d : LifecycleDecl) : Json := Json.mkObj ([("root", .str d.root)] ++
+  (match d.attr with
+    | some a => [("attribute", .str a)]
+    | none => []) ++
+  [("steps", Json.arr (d.steps.map StepDecl.toJson).toArray),
+   ("policies", Json.arr (d.policies.map (·.toJson)).toArray)])
+
+def LifecycleDecl.fromJson (j : Json) : Except String LifecycleDecl := do
+  let root ← j.getObjValAs? String "root"
+  let attr ← match j.getObjVal? "attribute" with
+    | .ok .null | .error _ => pure none
+    | .ok v => some <$> v.getStr?
+  let steps ← (← getList j "steps").mapM StepDecl.fromJson
+  let policies ← (← getList j "policies").mapM Policy.fromJson
+  pure { root, attr, steps, policies }
+
 /-! ## Context maps -/
 
 /-- A context map as data: the list of value types, contexts with their schemas
 and kernel flags, named arrows with their translations, the names of the arrows
 whose source is a published language of their target, the names of the arrows
-whose target holds the declarations of their source without listing them, and
-equations between routes, as lists of arrow names. The schema of a context is
-its own declarations; `MapDoc.fullSchema` adds those it includes. -/
+whose target holds the declarations of their source without listing them, the
+lifecycles of the contexts, the names of the arrows along which a consumer glues
+asynchronously, the policies of arrows, and equations between routes, as lists
+of arrow names. The schema of a context is its own declarations;
+`MapDoc.fullSchema` adds those it includes. -/
 structure MapDoc where
   valueTypes : TypeList := {}
   contexts : List (String × Schema × Bool)
@@ -300,6 +495,12 @@ structure MapDoc where
   included : List String := []
   /-- The event types the contexts publish, each with the name of its context. -/
   events : List (String × EventType) := []
+  /-- The lifecycles, each with the name of its context. -/
+  lifecycles : List (String × LifecycleDecl) := []
+  /-- The arrows along which a consumer glues with the owner asynchronously. -/
+  asynchronous : List String := []
+  /-- The policies of arrows, each with the name of its arrow and its root. -/
+  policies : List (String × String × Policy) := []
   routeEqns : List (List String × List String) := []
 deriving DecidableEq
 
@@ -309,11 +510,16 @@ def MapDoc.toJson (M : MapDoc) : Json := Json.mkObj [
   ("contexts", Json.arr (M.contexts.map fun c =>
     Json.mkObj [("name", .str c.1), ("schema", c.2.1.toJson), ("kernel", .bool c.2.2),
       ("events", Json.arr ((M.events.filter fun e => e.1 == c.1).map
+        (·.2.toJson)).toArray),
+      ("lifecycles", Json.arr ((M.lifecycles.filter fun l => l.1 == c.1).map
         (·.2.toJson)).toArray)]).toArray),
   ("arrows", Json.arr (M.arrows.map fun a =>
     Json.mkObj [("name", .str a.1), ("source", .str a.2.1), ("target", .str a.2.2.1),
       ("translation", a.2.2.2.toJson), ("publishes", .bool (M.published.contains a.1)),
-      ("includes", .bool (M.included.contains a.1))]).toArray),
+      ("includes", .bool (M.included.contains a.1)),
+      ("asynchronous", .bool (M.asynchronous.contains a.1)),
+      ("policies", Json.arr ((M.policies.filter fun p => p.1 == a.1).map fun p =>
+        p.2.2.toJson [("root", .str p.2.1)]).toArray)]).toArray),
   ("routeEquations", Json.arr (M.routeEqns.map fun e =>
     Json.mkObj [("lhs", Lean.toJson e.1), ("rhs", Lean.toJson e.2)]).toArray)]
 
@@ -334,12 +540,22 @@ def MapDoc.fromJson (j : Json) : Except String MapDoc := do
     then some a.1 else none
   let published := marked "publishes"
   let included := marked "includes"
+  let asynchronous := marked "asynchronous"
   let events ← (← getList j "contexts").mapM fun c => do
     let n ← c.getObjValAs? String "name"
     (← getList c "events").mapM fun e => do pure (n, ← EventType.fromJson e)
+  let lifecycles ← (← getList j "contexts").mapM fun c => do
+    let n ← c.getObjValAs? String "name"
+    (← getList c "lifecycles").mapM fun l => do pure (n, ← LifecycleDecl.fromJson l)
+  let policies ← (← getList j "arrows").mapM fun a => do
+    let n ← a.getObjValAs? String "name"
+    (← getList a "policies").mapM fun p => do
+      pure (n, ← p.getObjValAs? String "root", ← Policy.fromJson p)
   let routeEqns ← (← getList j "routeEquations").mapM fun e => do
     pure (← e.getObjValAs? (List String) "lhs", ← e.getObjValAs? (List String) "rhs")
-  pure { valueTypes, contexts, arrows, published, included, events := events.flatten, routeEqns }
+  pure { valueTypes, contexts, arrows, published, included, events := events.flatten,
+         lifecycles := lifecycles.flatten, asynchronous, policies := policies.flatten,
+         routeEqns }
 
 /-! ## Finite states and homomorphisms -/
 

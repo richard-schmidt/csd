@@ -404,7 +404,7 @@
     "from": {"named": "OrderStatus"}}],
   "routeEquations": [],
   "kind": "map",
-  "format": "csd-ddd/3",
+  "format": "csd-ddd/4",
   "contexts":
   [{"schema":
     {"valueObjects": [],
@@ -420,6 +420,7 @@
      "aggregates":
      [{"root": "Product", "members": []}, {"root": "Variant", "members": []}]},
     "name": "CatalogPL",
+    "lifecycles": [],
     "kernel": false,
     "events": []},
    {"schema":
@@ -445,6 +446,7 @@
       {"root": "Address", "members": []},
       {"root": "Order", "members": []}]},
     "name": "OrdersPL",
+    "lifecycles": [],
     "kernel": false,
     "events":
     [{"references":
@@ -466,6 +468,7 @@
      "aggregates":
      [{"root": "Customer", "members": []}, {"root": "Address", "members": []}]},
     "name": "Customers",
+    "lifecycles": [],
     "kernel": true,
     "events": []},
    {"schema":
@@ -491,6 +494,7 @@
       {"root": "Product", "members": [{"owner": "product", "entity": "Image"}]},
       {"root": "Variant", "members": []}]},
     "name": "Catalog",
+    "lifecycles": [],
     "kernel": false,
     "events": []},
    {"schema":
@@ -529,6 +533,19 @@
       {"root": "Order", "members": [{"owner": "order", "entity": "OrderLine"}]},
       {"root": "Product", "members": []}]},
     "name": "Orders",
+    "lifecycles":
+    [{"steps":
+      [{"to": "placed", "from": null, "fair": false, "emits": ["OrderPlaced"]},
+       {"to": "paid", "from": "placed", "fair": false, "emits": []},
+       {"to": "shipped", "from": "paid", "fair": false, "emits": []},
+       {"to": "cancelled", "from": "placed", "fair": true, "emits": []}],
+      "root": "Order",
+      "policies":
+      [{"when": {"occurred": "OrderPlaced"},
+        "name": "settled",
+        "inevitably":
+        {"stage": "Orders", "in": ["paid", "shipped", "cancelled"]}}],
+      "attribute": "status"}],
     "kernel": false,
     "events": []},
    {"schema":
@@ -569,6 +586,10 @@
       {"root": "Payment",
        "members": [{"owner": "payment", "entity": "Refund"}]}]},
     "name": "Payments",
+    "lifecycles":
+    [{"steps": [{"to": "present", "from": null, "fair": true, "emits": []}],
+      "root": "Invoice",
+      "policies": []}],
     "kernel": false,
     "events": []},
    {"schema":
@@ -603,6 +624,7 @@
        "members": [{"owner": "shipment", "entity": "Item"}]},
       {"root": "Carrier", "members": []}]},
     "name": "Shipping",
+    "lifecycles": [],
     "kernel": false,
     "events": []}],
   "arrows":
@@ -610,8 +632,10 @@
     "target": "Catalog",
     "source": "CatalogPL",
     "publishes": true,
+    "policies": [],
     "name": "catalogPL_catalog",
-    "includes": false},
+    "includes": false,
+    "asynchronous": false},
    {"translation":
     {"generators":
      [{"path": [], "name": "Variant.product"},
@@ -620,16 +644,20 @@
     "target": "Orders",
     "source": "CatalogPL",
     "publishes": false,
+    "policies": [],
     "name": "catalogPL_orders",
-    "includes": false},
+    "includes": false,
+    "asynchronous": false},
    {"translation":
     {"generators": [{"path": ["placedAt", "date"], "name": "Order.placedOn"}],
      "entities": []},
     "target": "Orders",
     "source": "OrdersPL",
     "publishes": true,
+    "policies": [],
     "name": "ordersPL_orders",
-    "includes": false},
+    "includes": false,
+    "asynchronous": false},
    {"translation":
     {"generators":
      [{"path": ["payer"], "name": "Order.customer"},
@@ -642,22 +670,44 @@
     "target": "Payments",
     "source": "OrdersPL",
     "publishes": false,
+    "policies":
+    [{"when": {"occurred": "OrderPlaced"},
+      "root": "Order",
+      "name": "invoiceReachable",
+      "holds": {"not": {"not": {"always": {"present": "Payments"}}}}},
+     {"when": {"occurred": "OrderPlaced"},
+      "root": "Order",
+      "name": "invoiced",
+      "inevitably": {"present": "Payments"}},
+     {"root": "Order", "name": "consistent", "inevitably": "consistent"},
+     {"when": {"occurred": "OrderPlaced"},
+      "root": "Order",
+      "name": "done",
+      "inevitably":
+      {"and":
+       [{"stage": "Orders", "in": ["paid", "shipped", "cancelled"]},
+        {"present": "Payments"}]}}],
     "name": "ordersPL_payments",
-    "includes": false},
+    "includes": false,
+    "asynchronous": true},
    {"translation": {"generators": [], "entities": []},
     "target": "Orders",
     "source": "Customers",
     "publishes": false,
+    "policies": [],
     "name": "customers_orders",
-    "includes": false},
+    "includes": false,
+    "asynchronous": false},
    {"translation": {"generators": [], "entities": []},
     "target": "Shipping",
     "source": "Customers",
     "publishes": false,
+    "policies": [],
     "name": "customers_shipping",
-    "includes": false}]},
+    "includes": false,
+    "asynchronous": false}]},
  "kind": "workspace",
- "format": "csd-ddd/3",
+ "format": "csd-ddd/4",
  "expectations": [{"kernel": "Customers", "fullyFaithful": [true, true]}],
  "conversions":
  [{"value": "2026-11-04T08:30:00Z",
