@@ -1003,7 +1003,12 @@ included by two contexts that a third includes is counted once; an arrow that
 includes and renames fails `includeTranslation`, which the broken map also has;
 a consumer that lists a declaration it includes fails its well-formedness. The
 readers accept versions 1 to 3, the Lean writers write version 3, and the Julia
-side, which writes no context map, still writes version 2.
+side, which writes no context map, still writes version 2. csd-editor a968d44
+(branch `claude/includes`) reads and writes version 3, computes full schemas as
+`fullSchema` does, and edits the mark on an arrow; the model of its own
+architecture lists the 37 messages of its API once, in the published language,
+instead of in it and in four contexts that held copies (3657 lines to 1115), and
+passes this `csd-check`.
 
 ## Next steps
 
