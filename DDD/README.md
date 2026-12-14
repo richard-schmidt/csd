@@ -441,6 +441,9 @@ DDD/
   AggregateMachine.lean
                      violations, a machine per aggregate, the report of the
                      context
+  Behaviour.lean     abstract state spaces, their propositions with Kripke
+                     semantics, the asynchronous and the synchronous gluing of
+                     an owner and a consumer
   Data.lean          finite states, keys, homomorphisms and restriction as
                      data
   Keys.lean          keys through restriction and gluing, of attributed states
@@ -474,7 +477,7 @@ DDD/
   Examples/          Values, Literals, Catalog, Orders, Payments, Shipping,
                      Integration, Gluing, Routes, Structure, Conversions,
                      Exchange, Merge, Sigma, Closure, Open, Events, NormalForm,
-                     Problems, Includes
+                     Problems, Includes, Behaviour
   docs/              approach.md, its figures, and figures.py, which draws them
 cli/                 csd-check, a native executable (lake exe csd-check), and
                      csd-export, run with lake env lean --run;
@@ -514,6 +517,7 @@ this library.
 | 3. Gluing       | Glue, States, then attributed states       | Orders and Shipping glued along a Customer/Address kernel and checked; a failing kernel; bridge and data gluing proved, data gluing also for attributed states |
 | 4. Julia        | JSON, Certificate, `csd-check`, `julia/`   | Julia reproduces phase 3 and Lean accepts its certificate |
 | 5. Open systems | structured cospans, wiring, behaviour      | link to `Production` machines and `Svc` events |
+| 6. Behaviour    | abstract state spaces, their internal language, gluing over a context map | item 18, a toy model; item 19, over schemas |
 
 ## Status
 
@@ -1010,6 +1014,37 @@ architecture lists the 37 messages of its API once, in the published language,
 instead of in it and in four contexts that held copies (3657 lines to 1115), and
 passes this `csd-check`.
 
+Next step 18, a toy model of behaviour, is complete, with no `sorry`.
+`Behaviour.lean`: an abstract state space is a finite set of states preordered
+by reachability (`StateSpace`), a thin category; a step relation presents it,
+and `GeneratedBy` checks that the order is the reflexive transitive closure of
+the steps (`le_iff_of_generatedBy`). Maps between spaces are monotone
+(`StateMap`). Propositions (`Formula`) have `always p`, the intuitionistic
+connectives, and along a map reindexing and the two quantifiers; `holds` is
+their Kripke semantics, so a formula that holds at a state holds at every state
+reachable from it (`holds_mono`), double negation reads as recoverability
+(`holds_not_not`), and `ex f ⊣ pull f ⊣ all f` (`ex_le_iff`, `le_all_iff`). An
+owner with its publication `f` and a consumer with its view `g` of a published
+language glue asynchronously, the view at or behind the publication (`comma`,
+the comma of thin categories), or synchronously, the view equal to it
+(`pullback`), whose states are the consistent asynchronous ones
+(`comma.consistent_iff`). When the consumer follows the published language
+(`Follows`), the asynchronous system restores consistency by moves of the
+consumer alone (`comma_restorable`) and the synchronous one leaves the owner
+free (`pullback_fst_follows`), as the asynchronous one always does
+(`comma_fst_follows`); a condition on a part then says the same about the system
+(`pull_always`). Beck–Chevalley holds for the comma, and for the pullback when
+the consumer follows or the owner explains the publication (`Explains`).
+`Examples/Behaviour.lean`: an order of five states, its published language of
+four, a shipper that waits for the payment and one that ships on placement. The
+first follows; the asynchronous system of 13 states settles (`¬¬□` of
+consistency) and never holds a shipment for a cancelled order. The eager shipper
+does not follow: asynchronously (17 states) it keeps a shipment for an order the
+owner cancels, and one reachable state never becomes consistent again;
+synchronously (9 states) it is safe because it narrows the owner, which can no
+longer cancel a placed order once the shipment exists. Every result of the
+example is checked with `decide`.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
@@ -1493,6 +1528,35 @@ with item 12 are imported again.
 Done when the example models of Context Mapper import with records and event
 types.
 
+### 18. Behaviour, a toy model
+
+A context's behaviour is described by the states it can be in and which of them
+it can reach, not by the function that computes a step. An abstract state space
+is a finite preorder of reachability; propositions over it are the sets closed
+under reachability, with Kripke semantics, the propositions of the internal
+language of its copresheaves. The published language, the owner and a consumer
+are three such spaces with two maps, glued asynchronously (the comma) or
+synchronously (the pullback).
+
+Done when an example owner, published language and two consumers, one that
+follows the published language and one that does not, are glued both ways, and
+the difference shows in formulas checked with `decide`: consistency restored or
+not, safety kept or not, the owner narrowed or not.
+
+### 19. Behaviour over a schema
+
+The formulas of item 18 are propositions only. Types come next: copresheaves on
+a state space, such as the occurrences of an event type emitted so far or the
+entities of an entity type that exist, with quantifiers over them, so that the
+schema of a context is the signature of the language and a policy reads "for
+every occurrence of `OrderPaid`, a shipment of its order remains reachable".
+Abstract states become conditions on the finite states of the schema, and a
+translation gives the map between the state spaces of two contexts.
+
+Done when Orders and Shipping of the examples, with OrdersPL, are glued as in
+item 18 from their schemas, and a policy over an event type is checked in both
+gluings.
+
 ### Conditional
 
 - Names as indices instead of strings in the checkers, with a lemma relating
@@ -1533,17 +1597,25 @@ types.
   entities, and the quotient then passes its checks.
 - Pushouts of finite states along a shared state, if two data sets must be merged
   along entities that no key identifies.
+- Categories of runs in place of preorders of reachability, if a condition
+  depends on the run and not only on the states reached: inevitability,
+  fairness, a policy that must act within a number of steps.
+- States glued up to isomorphism of their restrictions, the descent condition of
+  a stack and the weak form of `Gluing.stateEquiv`, when the data states of item
+  19 must agree without numbering the shared entities alike; see agreement up
+  to renumbering above.
 
 Dependencies: item 3 uses the composite translations of item 1; phase 5 uses
 the gluing along a kernel and the finite states of phase 4; item 6 uses the
 covering theorem of item 3 and the machines of phase 5; item 7 uses the
 certificates of phase 4, and item 8 the certificates and the executable of
-item 7. Items 1 to 9 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
+item 7. Items 1 to 18 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
 the keys of item 11 and the conversions of item 13; item 15 uses items 13 and
 14, so that the closure is proved once, on attributed states, and carried to
 states with conversions by their equivalence;
 item 16 uses value-object identity and records; item 17 uses items 12, 13
-and 16.
+and 16. Item 18 uses none of the others; item 19 uses item 18, the finite
+states of phase 4 and the event types of item 16.
 
 ## Decisions
 
