@@ -19,7 +19,9 @@ only its own declarations, and the schema of the target is computed.
 - `MapDoc.includedOf`: the contexts whose declarations a context holds besides
   its own, along the arrows into it that include and, through them, the arrows
   into their sources: each once, after the contexts it includes, so that a
-  context included along two routes is counted once.
+  context included along two routes is counted once. A depth-first walk that
+  skips the contexts it has visited computes it, so the work grows with the
+  number of arrows, not of routes.
 - `MapDoc.fullSchema`: the schema of a context, the declarations of the contexts
   it includes (without their aggregates), in that order, then its own.
 
@@ -63,11 +65,19 @@ def ownSchema (n : String) : Schema :=
 def includedSources (t : String) : List String :=
   (M.arrows.filter fun a => a.2.2.1 == t && M.included.contains a.1).map (·.2.1)
 
+/-- The walk from `t` along at most `k` arrows that include, after the contexts
+`acc`: each source of an arrow into `t` that include and is not in `acc` yet,
+after the contexts it includes. -/
+def visit : Nat → String → List String → List String
+  | 0, _, acc => acc
+  | k + 1, t, acc => (M.includedSources t).foldl (fun acc s =>
+      if acc.contains s then acc else
+        let acc' := visit k s acc
+        if acc'.contains s then acc' else acc' ++ [s]) acc
+
 /-- The contexts whose declarations the context `t` holds besides its own, along at
 most `k` arrows that include: each once, after the contexts it includes. -/
-def includedOf : Nat → String → List String
-  | 0, _ => []
-  | k + 1, t => ((M.includedSources t).flatMap fun s => includedOf k s ++ [s]).eraseDups
+def includedOf (k : Nat) (t : String) : List String := M.visit k t []
 
 /-- The schema of the context `n` whose own declarations are `S`: the declarations
 of the contexts it includes, without their aggregates, then `S`. The search
@@ -78,11 +88,9 @@ def fullSchema (n : String) (S : Schema) : Schema :=
   ((M.includedOf M.contexts.length n).filter (· != n)).foldr
     (fun m acc => (M.ownSchema m).included.append acc) S
 
-theorem includedOf_of_included_nil (h : M.included = []) :
-    ∀ k t, M.includedOf k t = []
-  | 0, _ => rfl
-  | k + 1, t => by
-    simp [includedOf, includedSources, h]
+theorem includedOf_of_included_nil (h : M.included = []) (k : Nat) (t : String) :
+    M.includedOf k t = [] := by
+  cases k <;> simp [includedOf, visit, includedSources, h]
 
 /-- Without arrows that include, the schema of each context is the one listed. -/
 theorem fullSchema_of_included_nil (h : M.included = []) (n : String) (S : Schema) :

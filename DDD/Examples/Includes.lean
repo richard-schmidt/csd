@@ -15,7 +15,9 @@ of an aggregate of the owner, as a published language requires.
   kernel), so it is a context map on its full schemas (`documentMap`); the report
   of `csd-check` has no failure.
 - `diamond`: a kernel included by two contexts that a third includes is counted
-  once.
+  once. `ladder`: twenty layers of two contexts, each including both contexts of
+  the layer before, have 2^19 routes from the last layer to the first; each
+  context is visited once.
 - `translating`: an arrow that includes and lists an image fails the condition
   `checkIncludes`, with the problem `includeTranslation`.
 - `repeating`: a context that lists a declaration of a context it includes
@@ -93,6 +95,19 @@ def diamond : MapDoc where
 #guard (diamond.fullSchema "C" (diamond.ownSchema "C")).entities ==
   ["Customer", "Order", "Parcel", "Report"]
 #guard diamond.report.getObjValD "failed" == (0 : Nat)
+
+/-- Twenty layers of two contexts, `C0` and `C1` first; each context includes both
+contexts of the layer before. -/
+def ladder : MapDoc where
+  contexts := (List.range 40).map fun i => (s!"C{i}", { entities := [s!"E{i}"] }, false)
+  arrows := (List.range 38).flatMap fun i =>
+    let j := i - i % 2 + 2
+    [(s!"a{i}", s!"C{i}", s!"C{j}", {}), (s!"b{i}", s!"C{i}", s!"C{j + 1}", {})]
+  included := (List.range 38).flatMap fun i => [s!"a{i}", s!"b{i}"]
+
+#guard (ladder.includedOf ladder.contexts.length "C39").length == 38
+#guard (ladder.fullSchema "C39" (ladder.ownSchema "C39")).entities.length == 39
+#guard ladder.report.getObjValD "failed" == (0 : Nat)
 
 /-! ## Failures -/
 
