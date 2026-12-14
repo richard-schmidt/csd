@@ -23,8 +23,8 @@ it can be in and which of them it can reach, not by the values it computes.
   a formula holds at a state when it holds at every state reachable from there,
   so truth persists along reachability (`holds_mono`). This is a fragment of the
   internal language of the copresheaves on the state space, whose types here are
-  subobjects of constant copresheaves, and `holds` is its Kripke–Joyal semantics;
-  the correspondence is stated here, not proved.
+  subobjects of constant copresheaves, and `holds` is its Kripke–Joyal semantics,
+  as `KripkeJoyal.lean` proves.
 - Negation reads as safety and double negation as recoverability: `¬¬φ` holds at
   `x` when from every state reachable from `x` a state where `φ` holds is
   reachable (`holds_not_not`).

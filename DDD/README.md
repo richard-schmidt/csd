@@ -447,6 +447,15 @@ DDD/
   Lifecycle.lean     lifecycles of roots read from finite states, presence
                      along translations, gluings from data states, the
                      occurrences of an event type
+  Runs.lean          runs of a step relation, strong fairness, inevitability,
+                     its check on a finite space, delays, liveness per
+                     aggregate
+  KripkeJoyal.lean   truth values of the presheaves on a preorder, the
+                     interpretation of formulas by the operations of the
+                     topos, the Kripke–Joyal theorem for Formula.holds
+  Beth.lean          the tree of runs, the bar topology of a set of runs,
+                     Beth forcing and the sheaf interpretation, inevitability
+                     at a root
   Data.lean          finite states, keys, homomorphisms and restriction as
                      data
   Keys.lean          keys through restriction and gluing, of attributed states
@@ -480,7 +489,7 @@ DDD/
   Examples/          Values, Literals, Catalog, Orders, Payments, Shipping,
                      Integration, Gluing, Routes, Structure, Conversions,
                      Exchange, Merge, Sigma, Closure, Open, Events, NormalForm,
-                     Problems, Includes, Behaviour, OrderLifecycle
+                     Problems, Includes, Behaviour, OrderLifecycle, Liveness
   docs/              approach.md, its figures, and figures.py, which draws them
 cli/                 csd-check, a native executable (lake exe csd-check), and
                      csd-export, run with lake env lean --run;
@@ -520,7 +529,7 @@ this library.
 | 3. Gluing       | Glue, States, then attributed states       | Orders and Shipping glued along a Customer/Address kernel and checked; a failing kernel; bridge and data gluing proved, data gluing also for attributed states |
 | 4. Julia        | JSON, Certificate, `csd-check`, `julia/`   | Julia reproduces phase 3 and Lean accepts its certificate |
 | 5. Open systems | structured cospans, wiring, behaviour      | link to `Production` machines and `Svc` events |
-| 6. Behaviour    | abstract state spaces, their internal language, gluing over a context map | item 18, a toy model; item 19, over schemas |
+| 6. Behaviour    | abstract state spaces, their internal language, gluing over a context map | item 18, a toy model; item 19, over schemas; item 20, along time |
 
 ## Status
 
@@ -1087,6 +1096,52 @@ asynchronous state before the invoice, in which the occurrence `placed` names a
 present order and the invoice is missing, and a synchronous state with the
 invoice, from `views_eq`, reachable from the first.
 
+Next step 20, behaviour along time, is complete, with no `sorry`.
+`Runs.lean`: a run of a step relation is a sequence of states, each followed by
+a step or by itself; a run is fair for a set of steps when each of them, from a
+state that recurs, is taken again and again (strong fairness per step), and
+`Inevitably` holds when every fair run reaches a condition. With every step
+fair, inevitability of a formula is its double negation, recoverability
+(`inevitably_of_not_not`, and `not_not_iff_inevitably` when fair runs exist from
+every state). With some steps fair, `stuck` checks inevitability on a finite
+space: it removes, round by round, the reachable states where the condition
+fails and from which a fair step leaves, and the states that a fair run avoiding
+the condition visits again and again are never removed (`inevitably_of_stuck`);
+a state where the condition fails and no fair step leaves is a counter-example
+(`not_inevitably_of_stays`). The comma is what remains of an owner's run and a
+consumer's run glued with a delay (`Delay.state`), a delay of zero giving the
+pullback. A fair run of a family projects to a fair run of each member, so
+liveness is checked per aggregate (`inevitably_proj`, `inevitably_pi`).
+`KripkeJoyal.lean`: the formulas of `Behaviour.lean` are interpreted in the
+presheaves on the stages of a state space, by the operations of the topos on the
+subobjects of the terminal presheaf: Mathlib's lattice of subpresheaves, the
+Heyting implication as the right adjoint of the meet, the inverse image along a
+map with its two adjoints, and the quantifiers over a type of entities as the
+image along the arrow to the terminal presheaf and the right adjoint of the
+preimage. The interpretation holds at a state exactly when `Formula.holds` does
+(`holds_interp`), and the Kripke–Joyal theorem follows by Yoneda
+(`kripkeJoyal`): the correspondence stated in item 18 is proved.
+`Beth.lean`: the nodes of the tree of runs, ordered by extension, with the bar
+topology of a set of runs, a Grothendieck topology for every set; fewer runs give
+more covers, so each fairness assumption enlarges the topology. Beth forcing is
+the interpretation in the sheaves for the bar topology, built with Mathlib's
+`Subpresheaf.sheafify` (`beth_iff_sheafInterp`), every interpretation is a
+subsheaf of the terminal sheaf (`isSheaf_sheafInterp`), and an atom is forced at
+the root of a state, for the fair runs, exactly when it is inevitable from that
+state (`beth_always_root`).
+`Examples/Liveness.lean`: the order and its invoice of
+`Examples/OrderLifecycle.lean` with their steps; the issue of the invoice and the
+cancellation of an unpaid order are the fair steps, the payment is not. Every
+placed order is inevitably paid, shipped or cancelled, and not with the issue of
+the invoice alone fair; with it fair, consistency is inevitable from every
+state; with every step fair, the policy of item 19 gives that the invoice is
+inevitably issued. For any number of orders, every fair run from a state where
+all are placed reaches one where all are settled and invoiced, from the check of
+one order of 9 states, and in the data state before the invoice the order is
+inevitably settled and invoiced. In Beth semantics, from a placed order without
+invoice, "paid or cancelled" is forced and neither side is: one fair run ends
+paid, another cancelled.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
@@ -1601,20 +1656,36 @@ Done when Orders and Payments of the examples, with OrdersPL, are glued as in
 item 18 from their schemas, and a policy over an event type is checked in both
 gluings.
 
-### 20. Lifecycles in the exchange format, csd-check and csd-editor
+### 20. Behaviour along time
+
+The state spaces of items 18 and 19 keep which states are reachable, not the runs
+that reach them. The runs of the steps, with the steps that are fair declared,
+let a policy say that something is inevitable and not only that it remains
+possible. Two semantics relate the language to topos theory: Kripke–Joyal for
+the presheaves on a state space, which proves the correspondence stated in item
+18, and Beth for the sheaves on the tree of runs, where a set of fair runs gives
+a Grothendieck topology.
+
+Done when the policy of item 19 has a liveness counterpart checked on the
+example, with a counter-example without the fairness assumption, and both
+semantics are proved for the formulas of item 18.
+
+### 21. Lifecycles in the exchange format, csd-check and csd-editor
 
 A map document declares, for a root of a context, a lifecycle: its stages, the
-attribute of a value type whose values they are, and the steps between them;
-for a published language, which arrows glue asynchronously; and policies over
-its event types, as formulas of the language of item 18. `csd-check` checks
-the claims per aggregate, which items 18 and 19 make complete for independent
-aggregates: that the steps generate the order, that a consumer follows, that a
-policy holds in every state of one aggregate. csd-editor edits lifecycles and
-policies with the schema of their context.
+attribute of a value type whose values they are, the steps between them, and
+which steps are fair; for a published language, which arrows glue
+asynchronously; and policies over its event types, as formulas of the language
+of item 18, and liveness policies as in item 20. `csd-check` checks the claims
+per aggregate, which items 18 to 20 make complete for independent aggregates:
+that the steps generate the order, that a consumer follows, that a policy holds
+in every state of one aggregate, that a condition is inevitable under the
+declared fairness. csd-editor edits lifecycles and policies with the schema of
+their context.
 
-Done when the example map carries the lifecycle and the policy of
-`Examples/OrderLifecycle.lean`, `csd-check` reports them, and a consumer that
-does not follow is reported.
+Done when the example map carries the lifecycle, the fair steps and the policies
+of `Examples/OrderLifecycle.lean` and `Examples/Liveness.lean`, `csd-check`
+reports them, and a consumer that does not follow is reported.
 
 ### Conditional
 
@@ -1656,9 +1727,16 @@ does not follow is reported.
   entities, and the quotient then passes its checks.
 - Pushouts of finite states along a shared state, if two data sets must be merged
   along entities that no key identifies.
-- Categories of runs in place of preorders of reachability, if a condition
-  depends on the run and not only on the states reached: inevitability,
-  fairness, a policy that must act within a number of steps.
+- Durations, if a policy must act within a number of steps or a time. The runs
+  of item 20 count steps, but no formula refers to them; sheaves over intervals
+  of time glued along overlaps longer than an instant would.
+- Fair runs from every state of a finite space, so that `not_not_iff_inevitably`
+  holds without its hypothesis, and the completeness of `stuck`, whose states
+  left contain a set closed under fair steps around which a fair run can cycle;
+  if a model needs the converse or a counter-example from the check.
+- Beth semantics for the formulas that change space (`pull`, `ex`, `all`), along
+  the maps of trees of runs that a map of state spaces with its steps induces, if
+  a policy along a translation must be read over runs.
 - States glued up to isomorphism of their restrictions, the descent condition of
   a stack and the weak form of `Gluing.stateEquiv`, when the data states of item
   19 must agree without numbering the shared entities alike; see agreement up
@@ -1668,14 +1746,15 @@ Dependencies: item 3 uses the composite translations of item 1; phase 5 uses
 the gluing along a kernel and the finite states of phase 4; item 6 uses the
 covering theorem of item 3 and the machines of phase 5; item 7 uses the
 certificates of phase 4, and item 8 the certificates and the executable of
-item 7. Items 1 to 19 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
+item 7. Items 1 to 20 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
 the keys of item 11 and the conversions of item 13; item 15 uses items 13 and
 14, so that the closure is proved once, on attributed states, and carried to
 states with conversions by their equivalence;
 item 16 uses value-object identity and records; item 17 uses items 12, 13
 and 16. Item 18 uses none of the others; item 19 uses item 18, the finite
-states of phase 4 and the event types of item 16; item 20 uses item 19 and the
-format and checker of items 7 and 8.
+states of phase 4 and the event types of item 16; item 20 uses item 18, and its
+example item 19; item 21 uses items 19 and 20 and the format and checker of
+items 7 and 8.
 
 ## Decisions
 
@@ -2240,7 +2319,7 @@ Next step 18:
 
 - State spaces are thin: preorders of reachability, not categories of runs. Two
   runs to the same state are not told apart, so inevitability and fairness are
-  not stated. The pullback and the comma of thin spaces have the componentwise
+  not stated; item 20 adds the runs. The pullback and the comma of thin spaces have the componentwise
   order; that the glued systems reach it through glued states, step by step, is
   not proved.
 - A step relation presents a space, and `GeneratedBy` checks that the order is
@@ -2255,7 +2334,7 @@ Next step 18:
   never removed.
 - That the formulas and `holds` are a fragment of the internal language of the
   copresheaves on a state space and its Kripke–Joyal semantics is stated, not
-  proved.
+  proved; item 20 proves it (`KripkeJoyal.lean`).
 - Aggregates are independent: a family of them is the product of their spaces,
   and a rule across them a subspace with the order of the product.
 
@@ -2275,3 +2354,31 @@ Next step 19:
   published order had an occurrence is the abstraction.
 - A family covers the first `n` entities of the root, numbered as in finite
   states.
+
+Next step 20:
+
+- A run may stay at a state: every state has a run, and a state without steps is
+  final, not a deadlock.
+- Fairness is strong and per step: a fair step from a state that recurs is taken
+  again and again. Which steps are fair is declared: in the example, the issue of
+  the invoice and the timeout, not the payment. In a gluing, a fair step of a
+  part is fair in every state of the system where it applies (`comma.step` of
+  the fair steps); in a family, a fair step of a member is fair in every state of
+  the family (`StateSpace.pi.step`).
+- Inevitability is checked by `stuck`, whose soundness is proved and whose
+  completeness is not; counter-examples are runs that stay at a state, or runs
+  given in the example.
+- Asynchrony as a delay relates two runs; the steps of the asynchronous system
+  interleave the owner's and the consumer's (`comma.step`), and the delay of a
+  run of the system is not constructed.
+- Kripke–Joyal: truth values are Mathlib's subpresheaves of the terminal
+  presheaf, which `Subpresheaf.orderIsoSubobject` identifies with its
+  subobjects. Each operation is defined by its universal property and computed
+  at each state. The covers of the Kripke–Joyal clauses are trivial for
+  presheaves and are not formalised.
+- Beth: a node of the tree is a run up to a time; its states after that time do
+  not count, so two nodes that agree up to it are isomorphic in the preorder.
+  Beth semantics covers the formulas over one state space (`LocalFormula`).
+- Inevitability is a topology on the tree of runs, not on the state space, which
+  forgets the runs: forcing at the root of a state is what relates the two
+  (`beth_always_root`).
