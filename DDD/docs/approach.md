@@ -1474,6 +1474,7 @@ are outside the library.*
 | `Aggregates.lean` | `allAggregates`, `aggregateSchema`, `crossAggregateEqns`, `internalSchema`, `aggregateCover`, `Compatible`, `familyEquiv`, `crossEquiv`, `contextEquiv` |
 | `AggregateMachine.lean` | `Violation`, `FinState.violations`, `glueFamily`, `violations_glue`, `glue_parts`, `aggregateMachine`, `dispatch`, `contextMachine` |
 | `Behaviour.lean` | `StateSpace`, `GeneratedBy`, `le_iff_of_generatedBy`, `StateMap`, `Formula`, `holds_mono`, `holds_not_not`, `ex_le_iff`, `le_all_iff`, `comma`, `pullback`, `Follows`, `Explains`, `comma_restorable`, `comma_fst_follows`, `pullback_fst_follows`, `pull_always`, `comma.settles`, the Beck–Chevalley theorems, `Entities`, `StateSpace.pi`, `holds_every_members`, `holds_every_alive`, `holds_not_not_every_members`, `holds_not_not_every_alive`, `StateSpace.sub` |
+| `Lifecycle.lean` | `presence`, `Lifecycle`, `Reads`, `byPresence`, `present`, `present_view`, `present_eq_of_agree`, `present_le_of_size_le`, `occurrence_present`, `asyncState`, `syncState`, `occurrences` |
 | `ContextMap.lean` | `ContextMap`, `J`, `diagram` to the categories with conversions, `coherent_of_check`, `Lax`, `nonInterference`, `Publishes`, `valid_empty`, `kernelGluing`, `isPushout_kernel` |
 | `Union.lean` | `Schema.Cover`, `Agree`, `Cover.desc` with `leg_desc` and `desc_unique`, `glueAll`, `pairwise_of_checkSpanning` |
 | `Merge.lean` | `Component`, `checkComponent`, `Component.isColimit`, the merged map, `diagram_into`, `Component.nonInterference` |
@@ -1506,6 +1507,7 @@ are outside the library.*
 | `Examples/NormalForm.lean` | the normal form of OrdersPL → Payments, its isomorphism and factorization, roots only, an open schema through it; none for CatalogPL → Orders; Catalog and a storefront composed along CatalogPL; keys kept through a renamed field and through the empty path |
 | `Examples/Events.lean` | the event type `OrderPlaced` of OrdersPL, an occurrence in Orders and in Payments, occurrences refused, its emission and reception, an event type without fields, the claims in a certificate |
 | `Examples/Behaviour.lean` | an order, its published language, a shipper that waits for the payment and one that ships on placement, each glued to the order asynchronously and synchronously; `n` orders from one; two orders that claim one item |
+| `Examples/OrderLifecycle.lean` | the lifecycle of an order of Orders, the invoices of Payments, OrdersPL between them; the policy over `OrderPlaced` in both gluings for any number of orders; the data states of `Events.lean` as an asynchronous and a synchronous state |
 | `Examples/Closure.lean` | two lists of products and variants merged by their keys, a merge that fails on two names, a list with a product twice, the terminal state |
 | `Examples/Routes.lean` | a declared diamond accepted by the check, and a refuted one; the same as documents |
 | `Examples/Structure.lean` | a value object with references, a nested aggregate, intermediate entity types with the keys `{owner}` and `{owner, item}`, a subtype, states that keep and break each key, and a broken variant |

@@ -441,9 +441,12 @@ DDD/
   AggregateMachine.lean
                      violations, a machine per aggregate, the report of the
                      context
-  Behaviour.lean     abstract state spaces, their propositions with Kripke
-                     semantics, the asynchronous and the synchronous gluing of
-                     an owner and a consumer
+  Behaviour.lean     abstract state spaces, formulas with Kripke semantics and
+                     types of entities, the asynchronous and the synchronous
+                     gluing of an owner and a consumer, families of aggregates
+  Lifecycle.lean     lifecycles of roots read from finite states, presence
+                     along translations, gluings from data states, the
+                     occurrences of an event type
   Data.lean          finite states, keys, homomorphisms and restriction as
                      data
   Keys.lean          keys through restriction and gluing, of attributed states
@@ -477,7 +480,7 @@ DDD/
   Examples/          Values, Literals, Catalog, Orders, Payments, Shipping,
                      Integration, Gluing, Routes, Structure, Conversions,
                      Exchange, Merge, Sigma, Closure, Open, Events, NormalForm,
-                     Problems, Includes, Behaviour
+                     Problems, Includes, Behaviour, OrderLifecycle
   docs/              approach.md, its figures, and figures.py, which draws them
 cli/                 csd-check, a native executable (lake exe csd-check), and
                      csd-export, run with lake env lean --run;
@@ -1059,6 +1062,31 @@ order placed, now or later, can always end shipped or cancelled, all from the
 results for one order; two orders that claim the one item in stock can both ship
 without the rule that at most one holds it, and cannot with it.
 
+Next step 19, behaviour over a schema, is complete, with no `sorry`.
+`Lifecycle.lean`: a lifecycle of a root of a schema has finite stages, with a
+stage `absent` below all others, and reads the stage of each entity of the root
+from a finite state; `Reads` checks that an entity is absent exactly when the
+state has no such entity. `byPresence` reads presence alone and reads every
+state. Along a translation that sends an entity type of the published language
+to the root, presence read from the view of a state is the presence of the
+stage read from the state (`present_view`), so the publication of a lifecycle
+is restriction. Two states that agree on the published language give a
+synchronous state of the owner's and the consumer's lifecycles
+(`present_eq_of_agree`), and a consumer whose view has no more entities than the
+publication an asynchronous one (`present_le_of_size_le`); `asyncState` and
+`syncState` build the states of the families of gluings. A checked occurrence of
+an event type names a present entity (`occurrence_present`), and `occurrences`
+is the type of the occurrences emitted so far, one for each published entity.
+`Examples/OrderLifecycle.lean`: the lifecycle of an order of Orders read from its
+`status`, the invoices of Payments by presence, and OrdersPL between them. The
+policy over `OrderPlaced`, that for every occurrence an invoice of its order
+remains reachable, holds in every state of both gluings for any number of
+orders, from the check of one order of 9 and of 5 states; the policy that every
+placed order is paid fails. The data states of `Examples/Events.lean` give an
+asynchronous state before the invoice, in which the occurrence `placed` names a
+present order and the invoice is missing, and a synchronous state with the
+invoice, from `views_eq`, reachable from the first.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
@@ -1569,9 +1597,24 @@ remains reachable". Abstract states become conditions on the finite states of
 the schema, and a translation gives the map between the state spaces of two
 contexts.
 
-Done when Orders and Shipping of the examples, with OrdersPL, are glued as in
+Done when Orders and Payments of the examples, with OrdersPL, are glued as in
 item 18 from their schemas, and a policy over an event type is checked in both
 gluings.
+
+### 20. Lifecycles in the exchange format, csd-check and csd-editor
+
+A map document declares, for a root of a context, a lifecycle: its stages, the
+attribute of a value type whose values they are, and the steps between them;
+for a published language, which arrows glue asynchronously; and policies over
+its event types, as formulas of the language of item 18. `csd-check` checks
+the claims per aggregate, which items 18 and 19 make complete for independent
+aggregates: that the steps generate the order, that a consumer follows, that a
+policy holds in every state of one aggregate. csd-editor edits lifecycles and
+policies with the schema of their context.
+
+Done when the example map carries the lifecycle and the policy of
+`Examples/OrderLifecycle.lean`, `csd-check` reports them, and a consumer that
+does not follow is reported.
 
 ### Conditional
 
@@ -1625,13 +1668,14 @@ Dependencies: item 3 uses the composite translations of item 1; phase 5 uses
 the gluing along a kernel and the finite states of phase 4; item 6 uses the
 covering theorem of item 3 and the machines of phase 5; item 7 uses the
 certificates of phase 4, and item 8 the certificates and the executable of
-item 7. Items 1 to 18 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
+item 7. Items 1 to 19 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
 the keys of item 11 and the conversions of item 13; item 15 uses items 13 and
 14, so that the closure is proved once, on attributed states, and carried to
 states with conversions by their equivalence;
 item 16 uses value-object identity and records; item 17 uses items 12, 13
 and 16. Item 18 uses none of the others; item 19 uses item 18, the finite
-states of phase 4 and the event types of item 16.
+states of phase 4 and the event types of item 16; item 20 uses item 19 and the
+format and checker of items 7 and 8.
 
 ## Decisions
 
@@ -2191,3 +2235,43 @@ Next step 17:
   abstract domain event is not an event type. Commands stay entity types.
 - An event type without fields is checked, with an entity type that is not a
   value object, rather than given an invented field by the import.
+
+Next step 18:
+
+- State spaces are thin: preorders of reachability, not categories of runs. Two
+  runs to the same state are not told apart, so inevitability and fairness are
+  not stated. The pullback and the comma of thin spaces have the componentwise
+  order; that the glued systems reach it through glued states, step by step, is
+  not proved.
+- A step relation presents a space, and `GeneratedBy` checks that the order is
+  its closure. No step is a function: a space says what can happen, not what a
+  command computes.
+- Atoms are `always p`, the largest set inside `p` closed under reachability, so
+  every formula persists.
+- Eventual consistency is `¬¬□` of consistency: recoverability. It holds where
+  consistency can always be restored for good, not where every run restores it.
+- Quantifiers bind by functions, not by variables in contexts. Types of entities
+  are subobjects of constant copresheaves: an entity keeps its identity and is
+  never removed.
+- That the formulas and `holds` are a fragment of the internal language of the
+  copresheaves on a state space and its Kripke–Joyal semantics is stated, not
+  proved.
+- Aggregates are independent: a family of them is the product of their spaces,
+  and a rule across them a subspace with the order of the product.
+
+Next step 19:
+
+- Payments in place of Shipping: in the example map Shipping meets Orders through
+  the Customers kernel and does not consume OrdersPL; Payments does, and receives
+  `OrderPlaced` in `Examples/Events.lean`.
+- The stages of a lifecycle and their order are declared; the data gives the
+  current stage. Commands on finite states that move an entity from a stage to
+  the next are not modelled.
+- OrdersPL publishes no status, so it is read by presence; the publication of the
+  owner's lifecycle is presence, which `present_view` shows to be restriction.
+- Occurrences are abstracted by the root they name: the occurrences of
+  `OrderPlaced` emitted so far are those of the published orders. That a checked
+  occurrence names a present order is proved (`occurrence_present`); that every
+  published order had an occurrence is the abstraction.
+- A family covers the first `n` entities of the root, numbered as in finite
+  states.
