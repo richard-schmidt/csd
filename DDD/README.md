@@ -1249,8 +1249,8 @@ checks the report, and `csd-check` answers in 0.4 s. On this map without the
 stage `pendingCancelled`, the checks without the tables, the evaluation at all
 states and the single fixpoint took 49 s, and take 0.4 s with them, with the same
 report. A problem of a policy of a published language names its context, its
-entity type and the policy (ae538fd). csd-editor 0118eca writes and reads
-`csd-ddd/5`: the page of a published language lists, at each of its entity types,
+entity type and the policy (ae538fd). csd-editor 0118eca (on `main` since
+2026-12-15) writes and reads `csd-ddd/5`: the page of a published language lists, at each of its entity types,
 the contexts the whole map links and the number of its states, and its policies
 over the whole map with their claims; the diagram draws the states in lanes, one
 per context, with the state from which a policy fails picked, its steps, and the
