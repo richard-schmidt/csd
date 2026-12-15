@@ -255,7 +255,8 @@ def stuck (X : StateSpace) (fair : X.S → X.S → Bool) (p : X.S → Bool) (x :
     ℕ → Finset X.S
   | 0 => Finset.univ.filter fun y => X.le x y = true ∧ p y = false
   | k + 1 =>
-      (stuck X fair p x k).filter fun y => ∀ z, fair y z = true → z ∈ stuck X fair p x k
+      let s := stuck X fair p x k
+      s.filter fun y => ∀ z, fair y z = true → z ∈ s
 
 /-- The states that a fair run from `x` that avoids `p` visits again and again
 remain in every round. -/
