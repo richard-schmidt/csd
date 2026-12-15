@@ -1185,7 +1185,15 @@ context lists the lifecycles of its roots, with their stages, their steps as tex
 and their policies; an arrow out of a published language into a consumer shows
 its gluing and its policies; both list the claims of the last check, and the
 problems are shown at their rows. Its tests, CI and deploy use `csd-check` from
-e5a2c2f.
+e5a2c2f. A failing policy is reported with the state from which it fails and, for
+a liveness policy, the states among which fair runs may stay; a consumer that
+does not follow, with its stage and the published stage it does not follow
+(9a9f8fb). csd-editor f2e8232 (on `main` since 2026-12-15) draws the lifecycle of
+a root as the graph of its stages and steps, and the glued states of an arrow as
+a grid of the stages of the owner and of the consumer, on which it marks the
+states from which a policy fails; it computes these states and evaluates the
+policies as `csd-check` does, and its CI checks that the two agree on every
+policy of the example map and of a toy model glued both ways.
 
 ## Next steps
 
