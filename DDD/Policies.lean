@@ -1109,7 +1109,7 @@ def behaviour : List BehaviourClaim :=
   let whole := M.languagePolicies.map fun (p, e, pol) =>
     policyClaim s!"the policy {pol.name} of {e} in {p} holds over the whole map"
       (if (M.certificate.schema? p).isSome then some p else none) none
-      [("context", .str p), ("root", .str e), ("policy", .str pol.name)] pol
+      [("context", .str p), ("entity", .str e), ("policy", .str pol.name)] pol
       ((spaces.lookup (p, e)).getD (M.wholeSpace p e))
   let async := M.asynchronous.map fun n =>
     let ok := (M.arrows.find? (·.1 == n)).any M.isConsumer

@@ -1118,8 +1118,10 @@ its declared equation.
 `csd-check --json` prints the report. It gives, for each claim of a
 certificate, or for the list of value types, each context, each arrow and the
 map of a document, whether it holds and its problems: JSON objects with a
-`kind`, the names concerned and a `message`. A problem about behaviour also
-carries the states it concerns: `policyFails` the state from which the policy
+`kind`, the names concerned and a `message`. A problem of a policy names it
+(`policy`) with its lifecycle (`context`, `root`), its arrow and entity type
+(`arrow`, `entity`), or its published language and entity type (`context`,
+`entity`). A problem about behaviour also carries the states it concerns: `policyFails` the state from which the policy
 fails (`state`, an object from the context of each part to its stage, `absent`
 when it has none) and, for a liveness policy, the states among which fair runs
 may stay (`states`); `notFollowing` the stage of the consumer and the published

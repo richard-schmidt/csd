@@ -136,8 +136,8 @@ def main(argv):
     if not all(("OrdersPL", c, True) in claims for c in WHOLE_OK):
         errors.append("whole map: a policy over the whole map is not reported to hold")
     problems = [p for e in report["contexts"] if e["name"] == "OrdersPL" for p in e["problems"]]
-    if ([(p["kind"], p.get("policy"), p.get("state")) for p in problems]
-            != [("policyFails", "bothShipped", WHOLE_STATE)]):
+    if ([(p["kind"], p.get("entity"), p.get("policy"), p.get("state")) for p in problems]
+            != [("policyFails", "Order", "bothShipped", WHOLE_STATE)]):
         errors.append(f"whole map: problems of OrdersPL {problems}")
     r = subprocess.run([exe, whole_map], capture_output=True, text=True)
     if ("FAILED " + WHOLE_FAILED not in r.stdout
