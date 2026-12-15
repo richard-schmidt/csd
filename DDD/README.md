@@ -1207,7 +1207,7 @@ reached; and on a consumer arrow, the published stage each stage of the consumer
 reads as, with a view table proposed when its stages do not go to published
 ones: on the toy model, the proposal is the table written for each shipper.
 
-Next step 22 is complete on the Lean side, with no `sorry`; csd-editor remains.
+Next step 22 is complete, with no `sorry`.
 `MapSpace.lean`: a diagram of parts and of arrows, each with the owner's and the
 consumer's maps to a published state space and whether it glues asynchronously
 (`MapDiagram`); its space, the families of states that agree along every arrow,
@@ -1248,7 +1248,16 @@ it fails. `csd-export` writes it to `cli/test/whole-map.json`, `check_report.py`
 checks the report, and `csd-check` answers in 0.4 s. On this map without the
 stage `pendingCancelled`, the checks without the tables, the evaluation at all
 states and the single fixpoint took 49 s, and take 0.4 s with them, with the same
-report.
+report. A problem of a policy of a published language names its context, its
+entity type and the policy (ae538fd). csd-editor 0118eca writes and reads
+`csd-ddd/5`: the page of a published language lists, at each of its entity types,
+the contexts the whole map links and the number of its states, and its policies
+over the whole map with their claims; the diagram draws the states in lanes, one
+per context, with the state from which a policy fails picked, its steps, and the
+states where a failing claim fails to step through. It builds these states as
+`csd-check` does, and its CI checks that the two agree on every policy of
+`whole-map.json`, glued as it is, all synchronously, and with one arrow
+synchronous. Its tests, CI and deploy use `csd-check` from ae538fd.
 
 ## Next steps
 
