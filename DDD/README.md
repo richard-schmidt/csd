@@ -1193,7 +1193,13 @@ a root as the graph of its stages and steps, and the glued states of an arrow as
 a grid of the stages of the owner and of the consumer, on which it marks the
 states from which a policy fails; it computes these states and evaluates the
 policies as `csd-check` does, and its CI checks that the two agree on every
-policy of the example map and of a toy model glued both ways.
+policy of the example map and of a toy model glued both ways. csd-editor
+ddb1150 (on `main` since 2026-12-15) adds a lifecycle from the card of a root,
+with its stages read from an attribute, a new attribute of a new enumeration or
+presence, and steps proposed through the stages, refused while a stage is not
+reached; and on a consumer arrow, the published stage each stage of the consumer
+reads as, with a view table proposed when its stages do not go to published
+ones: on the toy model, the proposal is the table written for each shipper.
 
 ## Next steps
 
