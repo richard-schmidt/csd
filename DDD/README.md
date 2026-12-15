@@ -1147,12 +1147,11 @@ inevitably settled and invoiced. In Beth semantics, from a placed order without
 invoice, "paid or cancelled" is forced and neither side is: one fair run ends
 paid, another cancelled.
 
-The part of next step 21 in this repository is complete, with no `sorry`;
-editing lifecycles and policies in csd-editor remains. The format `csd-ddd/4`
-declares, on a context, lifecycles of its roots: the attribute whose finite
-value type gives the stages, or none for a lifecycle by presence, and the steps,
-from a stage or from absent, with whether each is fair and the event types it
-emits; on an arrow, whether the consumer glues asynchronously, and policies at
+Next step 21 is complete, with no `sorry` in this repository. The format
+`csd-ddd/4` declares, on a context, lifecycles of its roots: the attribute whose
+finite value type gives the stages, or none for a lifecycle by presence, and the
+steps, from a stage or from absent, with whether each is fair and the event types
+it emits; on an arrow, whether the consumer glues asynchronously, and policies at
 an entity type of the published language. `Steps.lean`: the order that a step
 relation on a finite type generates, computed by rounds of finite sets and equal
 to the reflexive transitive closure (`StateSpace.ofSteps`, `ofSteps_le_iff`), so
@@ -1179,6 +1178,14 @@ whose bills cannot be cancelled, which does not follow, and a liveness policy
 without a fair step, which fails; `lifecycleMap` fails one claim of each other
 kind. `csd-export` writes the example map to `cli/test/example-map.json`, and
 `cli/test/check_report.py` checks the claims that `csd-check` reports on it.
+`stuck` computes each round once (e5a2c2f): on the example map of csd-editor
+without its fair steps, where two liveness policies fail, `csd-check` answers in
+0.14 s instead of 5.4 s. csd-editor 74f7af3 edits lifecycles and policies: a
+context lists the lifecycles of its roots, with their stages, their steps as text
+and their policies; an arrow out of a published language into a consumer shows
+its gluing and its policies; both list the claims of the last check, and the
+problems are shown at their rows. Its tests, CI and deploy use `csd-check` from
+e5a2c2f.
 
 ## Next steps
 
@@ -1784,7 +1791,7 @@ Dependencies: item 3 uses the composite translations of item 1; phase 5 uses
 the gluing along a kernel and the finite states of phase 4; item 6 uses the
 covering theorem of item 3 and the machines of phase 5; item 7 uses the
 certificates of phase 4, and item 8 the certificates and the executable of
-item 7. Items 1 to 20 are done, and item 21 but its part in csd-editor. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
+item 7. Items 1 to 21 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
 the keys of item 11 and the conversions of item 13; item 15 uses items 13 and
 14, so that the closure is proved once, on attributed states, and carried to
 states with conversions by their equivalence;
@@ -2451,3 +2458,6 @@ Next step 21:
 - The format is `csd-ddd/4`: a checker of version 3 would pass a document without
   checking its lifecycles and policies, instead of refusing it. The Julia side
   reads version 4 and ignores the new keys; its certificate is unchanged.
+- csd-editor writes steps, conditions, formulas and claims each as one line of
+  text, with `→` and the words of the conditions. A model written in CML keeps
+  its lifecycles in its document: Context Mapper has no form for them.
