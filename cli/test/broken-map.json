@@ -16,7 +16,7 @@
  [{"rhs": ["streetToCity"], "lhs": ["billing"]},
   {"rhs": ["nowhere"], "lhs": ["billing"]}],
  "kind": "map",
- "format": "csd-ddd/4",
+ "format": "csd-ddd/5",
  "contexts":
  [{"schema":
    {"valueObjects": ["Address"],
@@ -40,6 +40,7 @@
     [{"root": "Customer", "members": []},
      {"root": "Address", "members": []},
      {"root": "Order", "members": []}]},
+   "policies": [],
    "name": "OrdersPL",
    "lifecycles": [],
    "kernel": false,
@@ -84,6 +85,7 @@
       "members": [{"owner": "invoice", "entity": "InvoiceLine"}]},
      {"root": "Payment",
       "members": [{"owner": "payment", "entity": "Refund"}]}]},
+   "policies": [],
    "name": "Payments",
    "lifecycles": [],
    "kernel": false,
@@ -115,6 +117,7 @@
      {"root": "B", "members": []},
      {"root": "W", "members": []},
      {"root": "E", "members": [{"owner": "f", "entity": "G"}]}]},
+   "policies": [],
    "name": "Broken",
    "lifecycles": [],
    "kernel": false,
@@ -130,6 +133,7 @@
     [{"type": {"optional": {"named": "Code"}}, "name": "Tag.code"},
      {"type": {"optional": {"optional": "int"}}, "name": "Tag.weight"}],
     "aggregates": []},
+   "policies": [],
    "name": "Untyped",
    "lifecycles": [],
    "kernel": false,
@@ -147,6 +151,7 @@
      {"type": "string", "name": "Address.city"}],
     "aggregates":
     [{"root": "Customer", "members": []}, {"root": "Address", "members": []}]},
+   "policies": [],
    "name": "Customers",
    "lifecycles": [],
    "kernel": true,
@@ -160,6 +165,7 @@
     "entities": ["InvoiceLine"],
     "attributes": [{"type": "int", "name": "InvoiceLine.quantity"}],
     "aggregates": []},
+   "policies": [],
    "name": "Lines",
    "lifecycles": [],
    "kernel": false,
@@ -173,6 +179,7 @@
     "entities": ["Thing"],
     "attributes": [],
     "aggregates": []},
+   "policies": [],
    "name": "Ping",
    "lifecycles": [],
    "kernel": false,
@@ -186,6 +193,7 @@
     "entities": ["Thing"],
     "attributes": [],
     "aggregates": []},
+   "policies": [],
    "name": "Pong",
    "lifecycles": [],
    "kernel": false,
@@ -199,6 +207,7 @@
     "entities": [],
     "attributes": [],
     "aggregates": []},
+   "policies": [],
    "name": "Prices",
    "lifecycles": [],
    "kernel": false,
@@ -212,6 +221,7 @@
     "entities": ["Order"],
     "attributes": [{"type": {"named": "OrderStatus"}, "name": "Order.status"}],
     "aggregates": [{"root": "Order", "members": []}]},
+   "policies": [],
    "name": "Sales",
    "lifecycles":
    [{"steps":
@@ -233,6 +243,7 @@
     "entities": ["Order"],
     "attributes": [{"type": {"named": "Phase"}, "name": "Order.phase"}],
     "aggregates": [{"root": "Order", "members": []}]},
+   "policies": [],
    "name": "SalesPL",
    "lifecycles":
    [{"steps":
@@ -252,6 +263,7 @@
     "entities": ["Bill"],
     "attributes": [{"type": {"named": "OrderStatus"}, "name": "Bill.status"}],
     "aggregates": [{"root": "Bill", "members": []}]},
+   "policies": [],
    "name": "Billing",
    "lifecycles":
    [{"steps":

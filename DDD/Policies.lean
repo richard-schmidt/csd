@@ -1,6 +1,7 @@
 import DDD.Steps
 import DDD.Lifecycle
 import DDD.Runs
+import DDD.MapSpace
 import DDD.Report
 
 /-!
@@ -8,12 +9,15 @@ import DDD.Report
 
 A context map document declares lifecycles of roots, the arrows along which a
 consumer of a published language glues with its owner asynchronously, and
-policies (`Json.lean`). This module gives them their meaning in the state spaces
-of `Behaviour.lean` and `Runs.lean`, and checks them per aggregate.
+policies of arrows and of published languages (`Json.lean`). This module gives
+them their meaning in the state spaces of `Behaviour.lean`, `Runs.lean` and
+`MapSpace.lean`, and checks them per aggregate.
 
 - `Stages`: a lifecycle with its stages resolved, absent being `none`. Its order
   is the one its steps generate (`StateSpace.ofSteps`), so the steps generate
-  the order by construction. A lifecycle whose steps reach every stage from
+  the order by construction; it is read in a table of the stages reachable from
+  each stage, computed once (`Stages.reach`, `Stages.space_le`). A lifecycle whose
+  steps reach every stage from
   absent is a lifecycle of `Lifecycle.lean` (`Stages.lifecycle`): no step enters
   absent, so absent is below every stage and above none (`Stages.le_none`).
 - `Resolved`: a lifecycle of a document, with its context, its root and its
@@ -21,21 +25,31 @@ of `Behaviour.lean` and `Runs.lean`, and checks them per aggregate.
   language to the root, the published stage of a stage is read from the image of
   the attribute of the published language: a path from the attribute of the
   lifecycle through conversions (`stageImage`); a published language without a
-  lifecycle on `e` is read by presence. The map of stages must be monotone
-  (`stageMap?`).
+  lifecycle on `e` is read by presence. The map of stages, tabulated once, must
+  be monotone (`stageMap?`).
 - `Glued`: the owner and a consumer of a published language at one of its
   entity types, with their maps to the published stages, glued asynchronously
   (`comma`) or synchronously (`pullback`).
+- `Link`: an arrow of the whole map between two lifecycles of a list. The
+  lifecycles linked to the owner's lifecycle of a published language, directly or
+  through other published languages, and the arrows between them form a diagram
+  of `MapSpace.lean` (`Link.diagram`); the parts glued synchronously move together
+  (`Link.group`).
 - `Space`: the states of one aggregate as policies read them, a lifecycle alone
-  (`Resolved.space`) or a gluing (`Glued.space`), with their steps and fair
-  steps.
+  (`Resolved.space`), a gluing (`Glued.space`) or the whole map (`Link.space`,
+  `MapDoc.wholeSpace`), with their steps and fair steps, and a list of all the
+  states (`Space.complete`).
 - `StatePred.eval` and `PolicyFormula.formula`: conditions as predicates on
-  states, and formulas as formulas of `Behaviour.lean`.
+  states, and formulas as formulas of `Behaviour.lean`. `PolicyFormula.eval`
+  computes the values of a formula at all the states at once, one pass over the
+  pairs of states for each `always` or implication (`Space.box`); they are those of
+  `formula` (`PolicyFormula.eval_eq`).
 
 A policy claims, from the states where its condition `when` holds, either that a
 formula holds, or that every fair run reaches a condition. `Policy.check` decides
 the claim on the states of one aggregate: the formula `□ when → φ` at every
-state, or `stuck` empty from every state where `when` holds. It is sound
+state, or no state of `stuckOf`, computed once for all the states, reachable from
+a state where `when` holds. It is sound
 (`Policy.holds_of_check`, `Policy.inevitably_of_check`), and aggregates are
 independent, so the claim holds for every family of aggregates
 (`Policy.holds_family`, `Policy.inevitably_family`), by
@@ -55,7 +69,12 @@ failure:
   image of an entity type: the consumer's stages map monotonically to the
   published stages, and the consumer follows the published language
   (`Follows`, by `follows_of_followWitness`);
-- each policy, checked on the states of one aggregate;
+- each policy of a lifecycle or of an arrow, checked on the states of one
+  aggregate of the lifecycle or of the gluing;
+- each policy of a published language on an entity type, checked on the states
+  of one aggregate of the whole map, built once for each entity type: the
+  families of stages of the lifecycles linked to the owner's, at most one per
+  context and at most `maxFamilies` families;
 - each arrow marked as asynchronous: it goes out of a published language into a
   consumer.
 -/
@@ -70,13 +89,52 @@ open Lean
 def nameIx (names : List String) (s : String) : Option (Fin names.length) :=
   (List.finRange names.length).find? fun i => names.get i == s
 
+/-- The steps of a list between absent (`none`) and the stages `Fin n`. -/
+def stepsRel {n : ℕ} (steps : List (Option (Fin n) × Fin n × Bool)) (x y : Option (Fin n)) :
+    Bool :=
+  steps.any fun s => s.1 == x && some s.2.1 == y
+
+/-- Absent and the stages `Fin n`, as a list. -/
+def allStages (n : ℕ) : List (Option (Fin n)) := none :: (List.finRange n).map some
+
+theorem mem_allStages {n : ℕ} (x : Option (Fin n)) : x ∈ allStages n := by
+  cases x with
+  | none => exact List.mem_cons_self
+  | some i => exact List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_finRange i))
+
+/-- For absent and each stage, the stages reachable from it along the steps. -/
+def reachTable {n : ℕ} (steps : List (Option (Fin n) × Fin n × Bool)) :
+    List (Option (Fin n) × List (Option (Fin n))) :=
+  (allStages n).map fun x =>
+    (x, (allStages n).filter fun y => (StateSpace.ofSteps (Option (Fin n)) (stepsRel steps)).le x y)
+
+/-- The list paired with `x` in a list of pairs, empty when there is none. -/
+def assocD {α β : Type} [DecidableEq α] : List (α × List β) → α → List β
+  | [], _ => []
+  | (k, v) :: l, x => if x = k then v else assocD l x
+
+/-- In a list of keys paired with values computed from them, a key gives its value. -/
+theorem assocD_map {α β : Type} [DecidableEq α] (f : α → List β) :
+    ∀ (l : List α) (x : α), x ∈ l → assocD (l.map fun a => (a, f a)) x = f x
+  | [], _, h => absurd h List.not_mem_nil
+  | a :: l, x, h => by
+      by_cases hx : x = a
+      · subst hx
+        simp [assocD]
+      · have hl : x ∈ l := (List.mem_cons.mp h).resolve_left hx
+        simp only [List.map_cons, assocD, hx, if_false]
+        exact assocD_map f l x hl
+
 /-- A lifecycle with its stages resolved: the names of its stages, its steps as
 pairs of stages, from a stage or from absent (`none`), with whether each is fair,
-and for each event type the stages that a step emitting it enters. -/
+and for each event type the stages that a step emitting it enters. `reach` lists
+the stages reachable from each, computed once from the steps. -/
 structure Stages where
   names : List String
   steps : List (Option (Fin names.length) × Fin names.length × Bool)
   emits : List (String × Fin names.length)
+  reach : List (Option (Fin names.length) × List (Option (Fin names.length))) := reachTable steps
+  reach_eq : reach = reachTable steps := by rfl
 
 namespace Stages
 
@@ -86,13 +144,39 @@ variable (st : Stages)
 abbrev T : Type := Option (Fin st.names.length)
 
 /-- A step of the lifecycle. -/
-def step (x y : st.T) : Bool := st.steps.any fun s => s.1 == x && some s.2.1 == y
+def step (x y : st.T) : Bool := stepsRel st.steps x y
 
 /-- A fair step of the lifecycle. -/
 def fair (x y : st.T) : Bool := st.steps.any fun s => s.2.2 && s.1 == x && some s.2.1 == y
 
-/-- The stages, ordered by reachability along the steps. -/
-def space : StateSpace := StateSpace.ofSteps st.T st.step
+/-- The stages reachable from `x`, as listed. -/
+def reachOf (x : st.T) : List st.T := assocD st.reach x
+
+theorem mem_reachOf (x y : st.T) :
+    y ∈ st.reachOf x ↔ (StateSpace.ofSteps st.T st.step).le x y = true := by
+  have h : assocD (reachTable st.steps) x = (allStages st.names.length).filter
+      fun y => (StateSpace.ofSteps (Option (Fin st.names.length)) (stepsRel st.steps)).le x y :=
+    assocD_map _ _ x (mem_allStages x)
+  unfold reachOf
+  rw [st.reach_eq, h]
+  simp only [List.mem_filter, mem_allStages, true_and]
+  rfl
+
+/-- The stages, ordered by reachability along the steps: the order of
+`StateSpace.ofSteps`, read from the list `reach` (`space_le`). -/
+def space : StateSpace where
+  S := st.T
+  le x y := decide (y ∈ st.reachOf x)
+  refl x := decide_eq_true ((st.mem_reachOf x x).mpr ((StateSpace.ofSteps st.T st.step).refl x))
+  trans x y z h₁ h₂ := by
+    simp only [decide_eq_true_eq, mem_reachOf] at h₁ h₂ ⊢
+    exact (StateSpace.ofSteps st.T st.step).trans _ _ _ h₁ h₂
+
+theorem space_le (x y : st.T) :
+    st.space.le x y = (StateSpace.ofSteps st.T st.step).le x y := by
+  apply Bool.eq_iff_iff.mpr
+  change decide (y ∈ st.reachOf x) = true ↔ _
+  rw [decide_eq_true_iff, mem_reachOf]
 
 /-- The name of a stage; none for absent. -/
 def name : st.T → Option String
@@ -100,12 +184,9 @@ def name : st.T → Option String
   | some i => some (st.names.get i)
 
 /-- Absent and the stages, as a list. -/
-def all : List st.T := none :: (List.finRange st.names.length).map some
+def all : List st.T := allStages st.names.length
 
-theorem mem_all (x : st.T) : x ∈ st.all := by
-  cases x with
-  | none => exact List.mem_cons_self
-  | some i => exact List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_finRange i))
+theorem mem_all (x : st.T) : x ∈ st.all := mem_allStages x
 
 /-- An event type has occurred: the stage is at or after a stage that a step
 emitting it enters. -/
@@ -119,16 +200,18 @@ instance : Decidable st.Reached := by
   unfold Reached
   infer_instance
 
-theorem step_le (x y : st.space.S) (h : st.step x y = true) : st.space.le x y = true :=
-  ofSteps_step_le x y h
+theorem step_le (x y : st.space.S) (h : st.step x y = true) : st.space.le x y = true := by
+  rw [space_le]
+  exact ofSteps_step_le x y h
 
 /-- No step enters absent. -/
 theorem step_none (x : st.T) : st.step x none = false := by
-  simp only [step, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, reduceCtorEq, and_false,
-    not_false_eq_true, implies_true]
+  simp only [step, stepsRel, List.any_eq_false, Bool.and_eq_true, beq_iff_eq, reduceCtorEq,
+    and_false, not_false_eq_true, implies_true]
 
 /-- Absent is above no stage. -/
 theorem le_none {x : st.space.S} (h : st.space.le x none = true) : x = none := by
+  rw [space_le] at h
   by_contra hx
   have hmem : (none : st.T) ∈ Finset.univ.filter fun y : st.T => y ≠ none :=
     ofSteps_le_mem (step := st.step) (R := Finset.univ.filter fun y : st.T => y ≠ none)
@@ -274,10 +357,19 @@ def stageImage (j : Fin r.st.names.length) : Except String (Fin p.st.names.lengt
     | some _, [] => throw s!"{p.context} reads the stage of {e} from {aP}, which goes to no \
         attribute of {r.root} in {r.context}"
 
-/-- The published stages of the stages of `r`; absent goes to absent. -/
-def stageMap : r.st.T → p.st.T
+/-- The published stages of the stages of `r`, by position, computed once for a
+map of stages. -/
+def stageTable : List (Option (Fin p.st.names.length)) :=
+  (List.finRange r.st.names.length).map fun j => (stageImage L T e p r j).toOption
+
+/-- The published stage of a stage of `r`, read in a table of published stages;
+absent goes to absent. -/
+def stageOf (t : List (Option (Fin p.st.names.length))) : r.st.T → p.st.T
   | none => none
-  | some j => (stageImage L T e p r j).toOption
+  | some j => t[j.val]?.join
+
+/-- The published stages of the stages of `r`; absent goes to absent. -/
+def stageMap : r.st.T → p.st.T := stageOf p r (stageTable L T e p r)
 
 /-- The stages of `r` without a published stage, with the reason. -/
 def stageErrors : List String :=
@@ -287,9 +379,10 @@ def stageErrors : List String :=
 
 /-- The map of stages, when it is monotone. -/
 def stageMap? : Option (StateMap r.st.space p.st.space) :=
+  let t := stageTable L T e p r
   if h : ∀ x y : r.st.space.S, r.st.space.le x y = true →
-      p.st.space.le (stageMap L T e p r x) (stageMap L T e p r y) = true then
-    some ⟨stageMap L T e p r, h⟩
+      p.st.space.le (stageOf p r t x) (stageOf p r t y) = true then
+    some ⟨stageOf p r t, h⟩
   else none
 
 /-- Two stages, the second reachable from the first, whose published stages are
@@ -332,7 +425,8 @@ theorem follows_of_followWitness (p r : Resolved) (g : StateMap r.st.space p.st.
 steps; its parts, each a context with the names of its stages and the stage of
 the part at each state, none when absent; the event types that steps emit and
 whether one has occurred; whether it glues a consumer, and whether the view is
-consistent with the publication; and a list of its states, for the reports. -/
+consistent with the publication; and a list of all its states, on which the
+checks and the reports compute. -/
 structure Space where
   X : StateSpace
   step : X.S → X.S → Bool
@@ -344,6 +438,7 @@ structure Space where
   glued : Bool
   consistent : X.S → Bool
   states : List X.S
+  complete : ∀ x, x ∈ states
 
 /-- The states of one aggregate of a lifecycle alone. -/
 def Resolved.space (r : Resolved) : Space where
@@ -357,6 +452,7 @@ def Resolved.space (r : Resolved) : Space where
   glued := false
   consistent _ := true
   states := r.st.all
+  complete := r.st.mem_all
 
 /-- The owner and a consumer of a published language at one of its entity types,
 with the maps of their stages to the published stages, glued asynchronously or
@@ -387,6 +483,8 @@ def commaSpace : Space where
   consistent := comma.consistent G.f G.g
   states := G.owner.st.all.flatMap fun a => G.consumer.st.all.filterMap fun b =>
     if h : G.pl.st.space.le (G.g.map b) (G.f.map a) = true then some ⟨(a, b), h⟩ else none
+  complete := fun ⟨(a, b), h⟩ => List.mem_flatMap.mpr ⟨a, G.owner.st.mem_all a,
+    List.mem_filterMap.mpr ⟨b, G.consumer.st.mem_all b, dif_pos h⟩⟩
 
 /-- The states of one aggregate of a synchronous gluing. -/
 def pullbackSpace : Space where
@@ -402,6 +500,8 @@ def pullbackSpace : Space where
   consistent _ := true
   states := G.owner.st.all.flatMap fun a => G.consumer.st.all.filterMap fun b =>
     if h : G.f.map a = G.g.map b then some ⟨(a, b), h⟩ else none
+  complete := fun ⟨(a, b), h⟩ => List.mem_flatMap.mpr ⟨a, G.owner.st.mem_all a,
+    List.mem_filterMap.mpr ⟨b, G.consumer.st.mem_all b, dif_pos h⟩⟩
 
 /-- The states of one aggregate of the gluing. -/
 def space : Space := if G.async then G.commaSpace else G.pullbackSpace
@@ -421,7 +521,119 @@ def describe (x : sp.X.S) : String :=
 def stateJson (x : sp.X.S) : Json :=
   Json.mkObj (sp.parts.map fun c => (c.1, Json.str ((c.2.2 x).getD "absent")))
 
+/-- Values aligned with the states, read as `always`: at each state, whether the
+values hold at every state reachable from it. -/
+def box (v : List Bool) : List Bool :=
+  sp.states.map fun x => (sp.states.zip v).all fun q => !sp.X.le x q.1 || q.2
+
+theorem zip_map_self {α β : Type} (l : List α) (f : α → β) :
+    l.zip (l.map f) = l.map fun y => (y, f y) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => simp [ih]
+
+theorem zipWith_map_self {α β γ δ : Type} (h : β → γ → δ) (f : α → β) (g : α → γ) (l : List α) :
+    List.zipWith h (l.map f) (l.map g) = l.map fun y => h (f y) (g y) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih => simp [ih]
+
+theorem box_map (f : sp.X.S → Bool) :
+    sp.box (sp.states.map f) =
+      sp.states.map fun x => decide (∀ y, sp.X.le x y = true → f y = true) := by
+  unfold box
+  rw [zip_map_self]
+  refine List.map_congr_left fun x _ => ?_
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, List.all_map, List.all_eq_true]
+  simp only [Function.comp_apply, Bool.or_eq_true, Bool.not_eq_true']
+  constructor
+  · intro h y hy
+    exact (h y (sp.complete y)).resolve_left (by rw [hy]; decide)
+  · intro h y _
+    cases hy : sp.X.le x y
+    · exact Or.inl rfl
+    · exact Or.inr (h y hy)
+
 end Space
+
+/-! ## The states of one aggregate of the whole map -/
+
+/-- An arrow of the whole map between two lifecycles, given by their positions in
+a list: the arrow of the document, the entity type of the published language, the
+published stages, the owner's and the consumer's maps of stages to them, and
+whether the consumer glues asynchronously. -/
+structure Link (parts : List Resolved) where
+  arrow : String
+  entity : String
+  owner : Fin parts.length
+  consumer : Fin parts.length
+  pl : Resolved
+  f : StateMap (parts.get owner).st.space pl.st.space
+  g : StateMap (parts.get consumer).st.space pl.st.space
+  async : Bool
+
+/-- The families of values, one from each list: the product of the lists. -/
+def families : {n : ℕ} → {α : Fin n → Type} → (∀ i, List (α i)) → List (∀ i, α i)
+  | 0, _, _ => [fun i => i.elim0]
+  | _ + 1, _, l => (l 0).flatMap fun x => (families fun i => l i.succ).map fun r => Fin.cons x r
+
+theorem mem_families : ∀ {n : ℕ} {α : Fin n → Type} {l : ∀ i, List (α i)} {x : ∀ i, α i},
+    (∀ i, x i ∈ l i) → x ∈ families l
+  | 0, _, _, x, _ => by
+      simp only [families, List.mem_singleton]
+      funext i
+      exact i.elim0
+  | _ + 1, _, _, x, h => List.mem_flatMap.mpr ⟨x 0, h 0, List.mem_map.mpr
+      ⟨Fin.tail x, mem_families fun i => h i.succ, Fin.cons_self_tail x⟩⟩
+
+namespace Link
+
+variable (parts : List Resolved) (links : List (Link parts))
+
+/-- The diagram of the lifecycles and the arrows between them. -/
+def diagram : MapDiagram where
+  C := Fin parts.length
+  X i := (parts.get i).st.space
+  E := Fin links.length
+  P k := (links.get k).pl.st.space
+  owner k := (links.get k).owner
+  consumer k := (links.get k).consumer
+  f k := (links.get k).f
+  g k := (links.get k).g
+  async k := (links.get k).async
+
+/-- The group of the part `i`: the least position among the parts glued
+synchronously to it, directly or through others. -/
+def group (i : Fin parts.length) : Fin parts.length :=
+  let sync := links.filter (!·.async)
+  let grow (s : List (Fin parts.length)) := (s ++ sync.flatMap fun l =>
+    if s.contains l.owner then [l.consumer] else if s.contains l.consumer then [l.owner]
+    else []).eraseDups
+  ((List.range parts.length).foldl (fun s _ => grow s) [i]).foldl
+    (fun a b => if b.val < a.val then b else a) i
+
+/-- The states of one aggregate of the whole map: the parts glued synchronously
+move together, the others one at a time. -/
+def space : Space :=
+  let D := diagram parts links
+  { X := D.space
+    step := D.step (group parts links) fun i => (parts.get i).st.step
+    fair := D.step (group parts links) fun i => (parts.get i).st.fair
+    step_le := D.step_le fun i => (parts.get i).st.step_le
+    parts := (List.finRange parts.length).map fun i =>
+      ((parts.get i).context, (parts.get i).st.names, fun x => (parts.get i).st.name (x.1 i))
+    events := (parts.flatMap fun r => r.st.emits.map (·.1)).eraseDups
+    occurred := fun ev x => (List.finRange parts.length).any fun i =>
+      (parts.get i).st.occurred ev (x.1 i)
+    glued := !links.isEmpty
+    consistent := fun x => (List.finRange links.length).all fun k =>
+      decide ((D.f k).map (x.1 (D.owner k)) = (D.g k).map (x.1 (D.consumer k)))
+    states := (families fun i => (parts.get i).st.all).filterMap fun x =>
+      if h : ∀ k, D.agrees x k = true then some ⟨x, h⟩ else none
+    complete := fun ⟨x, h⟩ => List.mem_filterMap.mpr
+      ⟨x, mem_families fun i => (parts.get i).st.mem_all (x i), dif_pos h⟩ }
+
+end Link
 
 /-! ## Conditions and formulas -/
 
@@ -476,6 +688,43 @@ def formula (sp : Space) : PolicyFormula → Formula sp.X
   | .imp φ ψ => .imp (φ.formula sp) (ψ.formula sp)
   | .not φ => (φ.formula sp).not
 
+/-- The values of a formula, aligned with the states. -/
+def eval (sp : Space) : PolicyFormula → List Bool
+  | .always p => sp.box (sp.states.map (p.eval sp))
+  | .tt => sp.states.map fun _ => true
+  | .ff => sp.states.map fun _ => false
+  | .and φ ψ => List.zipWith (· && ·) (φ.eval sp) (ψ.eval sp)
+  | .or φ ψ => List.zipWith (· || ·) (φ.eval sp) (ψ.eval sp)
+  | .imp φ ψ => sp.box (List.zipWith (fun a b => !a || b) (φ.eval sp) (ψ.eval sp))
+  | .not φ => sp.box ((φ.eval sp).map (!·))
+
+/-- The values are those of the formula at each state. -/
+theorem eval_eq (sp : Space) : ∀ φ : PolicyFormula,
+    φ.eval sp = sp.states.map (φ.formula sp).holds
+  | .always p => by
+      rw [eval, Space.box_map]
+      rfl
+  | .tt => rfl
+  | .ff => rfl
+  | .and φ ψ => by
+      rw [eval, eval_eq sp φ, eval_eq sp ψ, Space.zipWith_map_self]
+      rfl
+  | .or φ ψ => by
+      rw [eval, eval_eq sp φ, eval_eq sp ψ, Space.zipWith_map_self]
+      rfl
+  | .imp φ ψ => by
+      rw [eval, eval_eq sp φ, eval_eq sp ψ, Space.zipWith_map_self, Space.box_map]
+      refine List.map_congr_left fun x _ => ?_
+      simp only [formula, Formula.holds, Bool.or_eq_true, Bool.not_eq_true']
+      refine decide_eq_decide.mpr (forall_congr' fun y => imp_congr_right fun _ => ?_)
+      cases (φ.formula sp).holds y <;> simp
+  | .not φ => by
+      rw [eval, eval_eq sp φ, List.map_map, Space.box_map]
+      refine List.map_congr_left fun x _ => ?_
+      simp only [formula, Formula.not, Formula.holds, Function.comp_apply]
+      refine decide_eq_decide.mpr (forall_congr' fun y => imp_congr_right fun _ => ?_)
+      cases (φ.formula sp).holds y <;> simp
+
 /-- The problems of the conditions of a formula. -/
 def problems (sp : Space) : PolicyFormula → List String
   | .always p => p.problems sp
@@ -494,12 +743,20 @@ condition holds on, the formula holds. -/
 def formula (φ : PolicyFormula) : Formula sp.X :=
   (Formula.always (pol.when.eval sp)).imp (φ.formula sp)
 
-/-- The check of a policy on the states of one aggregate. -/
+/-- The values of the condition of a policy, read as `always`, aligned with the
+states. -/
+def whenAlways : List Bool := sp.box (sp.states.map (pol.when.eval sp))
+
+/-- The check of a policy on the states of one aggregate: the formula holds at
+every state from which the condition holds on; or no state of `stuckOf`, among
+which fair runs may stay without reaching the claim, is reachable from a state
+where the condition holds. -/
 def check : Bool :=
   match pol.claim with
-  | .holds φ => decide (∀ x, (pol.formula sp φ).holds x = true)
-  | .inevitably p => decide (∀ x, pol.when.eval sp x = true →
-      stuck sp.X sp.fair (p.eval sp) x (Fintype.card sp.X.S) = ∅)
+  | .holds φ => (List.zipWith (fun a b => !a || b) (pol.whenAlways sp) (φ.eval sp)).all id
+  | .inevitably p =>
+      let G := stuckOf sp.states sp.fair (p.eval sp)
+      sp.states.all fun x => !pol.when.eval sp x || G.all fun y => !sp.X.le x y
 
 /-- The problems of the conditions of a policy. -/
 def problems : List String :=
@@ -512,17 +769,28 @@ variable {sp pol}
 /-- A policy whose check passes holds at every state of one aggregate. -/
 theorem holds_of_check {φ : PolicyFormula} (hc : pol.claim = .holds φ) (h : pol.check sp = true) :
     ∀ x, (pol.formula sp φ).holds x = true := by
-  simp only [check, hc] at h
-  exact of_decide_eq_true h
+  simp only [check, hc, whenAlways] at h
+  rw [PolicyFormula.eval_eq, Space.box_map, Space.zipWith_map_self, List.all_map,
+    List.all_eq_true] at h
+  intro x
+  simp only [formula, Formula.holds, decide_eq_true_eq]
+  intro y _ hy
+  have := h y (sp.complete y)
+  simp only [Function.comp_apply, id, Bool.or_eq_true, Bool.not_eq_true'] at this
+  exact this.resolve_left (by simpa using hy)
 
 /-- A liveness policy whose check passes: from every state where its condition
 holds, every fair run reaches its claim. -/
 theorem inevitably_of_check {p : StatePred} (hc : pol.claim = .inevitably p)
     (h : pol.check sp = true) :
     ∀ x, pol.when.eval sp x = true → Inevitably sp.step sp.fair (p.eval sp) x := by
-  simp only [check, hc] at h
+  simp only [check, hc, List.all_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at h
   intro x hx
-  exact inevitably_of_stuck sp.step_le (of_decide_eq_true h x hx)
+  refine inevitably_of_stuckOf sp.step_le sp.complete fun y hy => ?_
+  rcases h x (sp.complete x) with h | h
+  · rw [hx] at h
+    exact Bool.noConfusion h
+  · exact h y hy
 
 /-- A policy whose check passes holds of every aggregate of every family. -/
 theorem holds_family {φ : PolicyFormula} (hc : pol.claim = .holds φ) (h : pol.check sp = true)
@@ -551,14 +819,14 @@ state where the condition holds and the states among which fair runs may stay
 without reaching the claim. -/
 def failure : Option (String × List (String × Json)) :=
   match pol.claim with
-  | .holds φ => (sp.states.find? fun x =>
-        (Formula.always (pol.when.eval sp)).holds x && !(φ.formula sp).holds x).map fun x =>
-      (s!"the policy {pol.name} does not hold from the state {sp.describe x}, where its \
-        condition holds from then on", [("state", sp.stateJson x)])
-  | .inevitably p => (sp.states.find? fun x => pol.when.eval sp x &&
-        !decide (stuck sp.X sp.fair (p.eval sp) x (Fintype.card sp.X.S) = ∅)).map fun x =>
-      let rest := sp.states.filter fun y =>
-        decide (y ∈ stuck sp.X sp.fair (p.eval sp) x (Fintype.card sp.X.S))
+  | .holds φ => ((sp.states.zip ((pol.whenAlways sp).zip (φ.eval sp))).find? fun q =>
+        q.2.1 && !q.2.2).map fun q =>
+      (s!"the policy {pol.name} does not hold from the state {sp.describe q.1}, where its \
+        condition holds from then on", [("state", sp.stateJson q.1)])
+  | .inevitably p =>
+      let G := stuckOf sp.states sp.fair (p.eval sp)
+      (sp.states.find? fun x => pol.when.eval sp x && G.any fun y => sp.X.le x y).map fun x =>
+      let rest := G.filter fun y => sp.X.le x y
       (s!"the policy {pol.name} is not shown to be inevitable from the state {sp.describe x}: \
         fair runs may stay among the states {"; ".intercalate (rest.map sp.describe)}, \
         where it does not hold",
@@ -607,15 +875,11 @@ target consumes the language. -/
 def isConsumer (a : String × String × String × Translation) : Bool :=
   !M.published.contains a.1 && (M.ownerArrow? a.2.1).isSome
 
-/-- The gluing of the owner of the source of the arrow `a` and of its target, at
-the entity type `e` of the source. -/
-def glue? (a : String × String × String × Translation) (e : String) : Except String Glued := do
-  let some o := M.ownerArrow? a.2.1 | throw s!"{a.2.1} is not a published language"
-  let p := M.plResolved a.2.1 e
-  let some ro := M.resolved? o.2.2.1 (o.2.2.2.ent e)
-    | throw s!"{o.2.2.1} declares no lifecycle of {o.2.2.2.ent e}"
-  let some rc := M.resolved? a.2.2.1 (a.2.2.2.ent e)
-    | throw s!"{a.2.2.1} declares no lifecycle of {a.2.2.2.ent e}"
+/-- The maps of the stages of the owner `ro` and of the consumer `rc` to the
+published stages `p` of the entity type `e`, along the publishing arrow `o` and
+the arrow `a` out of the published language. -/
+def stageMaps (o a : String × String × String × Translation) (e : String) (p ro rc : Resolved) :
+    Except String (StateMap ro.st.space p.st.space × StateMap rc.st.space p.st.space) := do
   unless (stageErrors M.valueTypes o.2.2.2 e p ro).isEmpty do
     throw s!"the stages of {ro.root} in {ro.context} are not all published"
   unless (stageErrors M.valueTypes a.2.2.2 e p rc).isEmpty do
@@ -626,7 +890,86 @@ def glue? (a : String × String × String × Translation) (e : String) : Except 
   let some g := stageMap? M.valueTypes a.2.2.2 e p rc
     | throw s!"the stages of {rc.root} in {rc.context} do not go monotonically to those of \
         {e} in {a.2.1}"
+  pure (f, g)
+
+/-- The gluing of the owner of the source of the arrow `a` and of its target, at
+the entity type `e` of the source. -/
+def glue? (a : String × String × String × Translation) (e : String) : Except String Glued := do
+  let some o := M.ownerArrow? a.2.1 | throw s!"{a.2.1} is not a published language"
+  let p := M.plResolved a.2.1 e
+  let some ro := M.resolved? o.2.2.1 (o.2.2.2.ent e)
+    | throw s!"{o.2.2.1} declares no lifecycle of {o.2.2.2.ent e}"
+  let some rc := M.resolved? a.2.2.1 (a.2.2.2.ent e)
+    | throw s!"{a.2.2.1} declares no lifecycle of {a.2.2.2.ent e}"
+  let (f, g) ← M.stageMaps o a e p ro rc
   pure ⟨ro, rc, p, f, g, M.asynchronous.contains a.1⟩
+
+/-- The entity types of a context. -/
+def entitiesOf (c : String) : List String :=
+  ((M.certificate.schema? c).map (·.entities)).getD []
+
+/-- The arrows of the whole map between lifecycles: for each arrow out of a
+published language into a consumer and each entity type of the language whose
+images in the owner and in the consumer have lifecycles, the arrow, the entity
+type, and the context and root of the owner's and of the consumer's lifecycle. -/
+def mapLinks : List (String × String × (String × String) × (String × String)) :=
+  M.arrows.flatMap fun a =>
+    if !M.isConsumer a then [] else
+    match M.ownerArrow? a.2.1 with
+    | none => []
+    | some o => (M.entitiesOf a.2.1).filterMap fun e =>
+      let own := (o.2.2.1, o.2.2.2.ent e)
+      let con := (a.2.2.1, a.2.2.2.ent e)
+      if (M.resolved? own.1 own.2).isSome && (M.resolved? con.1 con.2).isSome then
+        some (a.1, e, own, con)
+      else none
+
+/-- The lifecycles linked to `start`, directly or through others, `start` first. -/
+def linked (start : String × String) : List (String × String) :=
+  let ls := M.mapLinks
+  (List.range (ls.length + 1)).foldl (fun s _ => (s ++ ls.flatMap fun l =>
+    if s.contains l.2.2.1 then [l.2.2.2] else if s.contains l.2.2.2 then [l.2.2.1]
+    else []).eraseDups) [start]
+
+/-- The arrow `l` of `mapLinks` between two of the lifecycles `parts`. -/
+def link (parts : List Resolved) (l : String × String × (String × String) × (String × String)) :
+    Except String (Link parts) := do
+  let some a := M.arrows.find? (·.1 == l.1) | throw s!"{l.1} is not an arrow"
+  let some o := M.ownerArrow? a.2.1 | throw s!"{a.2.1} is not a published language"
+  let pos (cr : String × String) := (List.finRange parts.length).find? fun i =>
+    (parts.get i).context == cr.1 && (parts.get i).root == cr.2
+  let some i := pos l.2.2.1 | throw s!"{l.2.2.1.1} declares no lifecycle of {l.2.2.1.2}"
+  let some j := pos l.2.2.2 | throw s!"{l.2.2.2.1} declares no lifecycle of {l.2.2.2.2}"
+  let p := M.plResolved a.2.1 l.2.1
+  let (f, g) ← M.stageMaps o a l.2.1 p (parts.get i) (parts.get j)
+  pure ⟨a.1, l.2.1, i, j, p, f, g, M.asynchronous.contains a.1⟩
+
+/-- The largest number of families of stages, one per lifecycle, that the check
+of a policy over the whole map enumerates. -/
+def maxFamilies : ℕ := 4096
+
+/-- The states of one aggregate of the whole map that the entity type `e` of the
+published language `p` belongs to: the lifecycles linked to the owner's root, at
+most one per context, and the arrows between them. -/
+def wholeSpace (p e : String) : Except String Space := do
+  let some o := M.ownerArrow? p | throw s!"{p} is not a published language"
+  unless (M.entitiesOf p).contains e do throw s!"{e} is not an entity type of {p}"
+  let start := (o.2.2.1, o.2.2.2.ent e)
+  if (M.resolved? start.1 start.2).isNone then
+    throw s!"{start.1} declares no lifecycle of {start.2}"
+  let comp := M.linked start
+  let parts := comp.filterMap fun cr => M.resolved? cr.1 cr.2
+  if let some c := (parts.map (·.context)).find? fun c =>
+      (parts.filter (·.context == c)).length > 1 then
+    throw s!"{c} has more than one lifecycle among those linked to {e} in {p}: \
+      {", ".intercalate ((parts.filter (·.context == c)).map (·.root))}"
+  let size := parts.foldl (fun n r => n * (r.st.names.length + 1)) 1
+  if size > maxFamilies then
+    throw s!"the lifecycles linked to {e} in {p} have {size} families of stages, more than \
+      {maxFamilies}"
+  match (M.mapLinks.filter fun l => comp.contains l.2.2.1).mapM (M.link parts) with
+  | .error m => throw m
+  | .ok links => pure (Link.space parts links)
 
 /-- An event type emitted in the context `c` by a step of the lifecycle of
 `root`: an event type of a published language of `c` with a reference to an
@@ -692,8 +1035,9 @@ def policyClaim (describe : String) (context arrow : Option String)
       problems :=
         [problemJson "policyUnchecked" loc s!"the policy {pol.name} is not checked: {m}"] }
   | .ok sp => match pol.problems sp with
-    | [] => match pol.failure sp with
-      | none => { context, arrow, describe, ok := pol.check sp, problems := [] }
+    | [] => if pol.check sp then { context, arrow, describe, ok := true, problems := [] } else
+      match pol.failure sp with
+      | none => { context, arrow, describe, ok := false, problems := [] }
       | some (m, fs) => { context, arrow, describe, ok := false
                           problems := [problemJson "policyFails" (loc ++ fs) m] }
     | ms => { context, arrow, describe, ok := false
@@ -760,6 +1104,13 @@ def behaviour : List BehaviourClaim :=
             | .ok G => .ok G.space
             | .error m => .error m
           else throw s!"{n} does not go out of a published language into a consumer")
+  let spaces := (M.languagePolicies.map fun (p, e, _) => (p, e)).eraseDups.map fun k =>
+    (k, M.wholeSpace k.1 k.2)
+  let whole := M.languagePolicies.map fun (p, e, pol) =>
+    policyClaim s!"the policy {pol.name} of {e} in {p} holds over the whole map"
+      (if (M.certificate.schema? p).isSome then some p else none) none
+      [("context", .str p), ("root", .str e), ("policy", .str pol.name)] pol
+      ((spaces.lookup (p, e)).getD (M.wholeSpace p e))
   let async := M.asynchronous.map fun n =>
     let ok := (M.arrows.find? (·.1 == n)).any M.isConsumer
     { arrow := if (M.arrows.find? (·.1 == n)).isSome then some n else none, ok
@@ -768,7 +1119,7 @@ def behaviour : List BehaviourClaim :=
       problems := if ok then [] else [problemJson "asynchronousArrow" [("arrow", .str n)]
         s!"{n} is marked as asynchronous, but it does not go out of a published language into \
           a consumer"] }
-  lifecycles ++ owners ++ consumers ++ policies ++ async
+  lifecycles ++ owners ++ consumers ++ policies ++ whole ++ async
 
 end MapDoc
 

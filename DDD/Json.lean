@@ -6,8 +6,8 @@ import Lean.Data.Json
 # The exchange format
 
 JSON for the deep data, shared with the Julia side. Every document carries a
-format identifier: `formatVersion`, `csd-ddd/4`, is written, and the readers also
-accept `csd-ddd/1` to `csd-ddd/3` (`readableFormats`), of which it is an
+format identifier: `formatVersion`, `csd-ddd/5`, is written, and the readers also
+accept `csd-ddd/1` to `csd-ddd/4` (`readableFormats`), of which it is an
 extension. Version 2 adds translations that send an attribute to a path ending in
 conversions, arrows marked as publishing, event types, and the claims `keysKept`,
 `agreement`, `conformance`, `normalForm`, `eventType` and `occurrence`; a reader of
@@ -18,7 +18,9 @@ such an arrow holds the declarations of its source without listing them
 reporting the declarations it does not list as missing. Version 4 adds
 lifecycles, arrows that glue asynchronously and policies (`Policies.lean`); a
 reader of version 3 refuses the document instead of passing it without checking
-them.
+them. Version 5 adds policies of published languages, checked over the whole map;
+a reader of version 4 refuses the document instead of passing it without
+checking them.
 
 - Value types: `"int"`, `"decimal"`, `"string"`, `"date"`, `"uuid"`, `"bool"`,
   `"datetime"`, `"timestamp"`, `"time"`, `"duration"`, `{"named": n}` and
@@ -38,7 +40,8 @@ them.
 - An event type (`EventType`): `name`, `references` (`name`, `target`) and
   `attributes` (`name`, `type`).
 - A context map (`MapDoc`): `valueTypes`, `contexts` (`name`, `schema`,
-  `kernel`, `events`, the event types the context publishes, and `lifecycles`),
+  `kernel`, `events`, the event types the context publishes, `lifecycles`, and
+  `policies`, the policies of a published language over the whole map),
   `arrows` (`name`, `source`, `target`, `translation`, `publishes`, true when the
   source is a published language of the target, `includes`, true when the target
   holds the declarations of the source without listing them, `asynchronous`,
@@ -53,10 +56,11 @@ them.
   event types the step emits); and `policies` over the stages of the root.
 - A policy (`Policy`): `name`; `when`, a condition (`StatePred`), true when
   absent; and either `holds`, a formula (`PolicyFormula`), or `inevitably`, a
-  condition. The policies of an arrow also name the `root`, an entity type of
-  the published language. Conditions: `true`, `false`, `"consistent"`,
-  `{"stage": context, "in": stages}`, `{"present": context}`, `{"occurred":
-  event}`, `{"and": list}`, `{"or": list}` and `{"not": condition}`. Formulas:
+  condition. The policies of an arrow and those of a published language also
+  name the `root`, an entity type of the published language. Conditions:
+  `true`, `false`, `"consistent"`, `{"stage": context, "in": stages}`,
+  `{"present": context}`, `{"occurred": event}`, `{"and": list}`, `{"or": list}`
+  and `{"not": condition}`. Formulas:
   `true`, `false`, `{"always": condition}`, `{"and": list}`, `{"or": list}`,
   `{"implies": [formula, formula]}` and `{"not": formula}`.
 - A finite state, relative to its schema: `entities` (`type`, `count`),
@@ -84,10 +88,11 @@ namespace DDD
 open Lean
 
 /-- The format identifier of the documents. -/
-def formatVersion : String := "csd-ddd/4"
+def formatVersion : String := "csd-ddd/5"
 
 /-- The format identifiers the readers accept. -/
-def readableFormats : List String := ["csd-ddd/1", "csd-ddd/2", "csd-ddd/3", "csd-ddd/4"]
+def readableFormats : List String :=
+  ["csd-ddd/1", "csd-ddd/2", "csd-ddd/3", "csd-ddd/4", "csd-ddd/5"]
 
 /-! ## Value types and literals -/
 
@@ -483,8 +488,8 @@ and kernel flags, named arrows with their translations, the names of the arrows
 whose source is a published language of their target, the names of the arrows
 whose target holds the declarations of their source without listing them, the
 lifecycles of the contexts, the names of the arrows along which a consumer glues
-asynchronously, the policies of arrows, and equations between routes, as lists
-of arrow names. The schema of a context is its own declarations;
+asynchronously, the policies of arrows and of published languages, and equations
+between routes, as lists of arrow names. The schema of a context is its own declarations;
 `MapDoc.fullSchema` adds those it includes. -/
 structure MapDoc where
   valueTypes : TypeList := {}
@@ -501,6 +506,9 @@ structure MapDoc where
   asynchronous : List String := []
   /-- The policies of arrows, each with the name of its arrow and its root. -/
   policies : List (String × String × Policy) := []
+  /-- The policies of published languages over the whole map, each with the name
+  of its published language and its root. -/
+  languagePolicies : List (String × String × Policy) := []
   routeEqns : List (List String × List String) := []
 deriving DecidableEq
 
@@ -512,7 +520,9 @@ def MapDoc.toJson (M : MapDoc) : Json := Json.mkObj [
       ("events", Json.arr ((M.events.filter fun e => e.1 == c.1).map
         (·.2.toJson)).toArray),
       ("lifecycles", Json.arr ((M.lifecycles.filter fun l => l.1 == c.1).map
-        (·.2.toJson)).toArray)]).toArray),
+        (·.2.toJson)).toArray),
+      ("policies", Json.arr ((M.languagePolicies.filter fun p => p.1 == c.1).map fun p =>
+        p.2.2.toJson [("root", .str p.2.1)]).toArray)]).toArray),
   ("arrows", Json.arr (M.arrows.map fun a =>
     Json.mkObj [("name", .str a.1), ("source", .str a.2.1), ("target", .str a.2.2.1),
       ("translation", a.2.2.2.toJson), ("publishes", .bool (M.published.contains a.1)),
@@ -551,11 +561,15 @@ def MapDoc.fromJson (j : Json) : Except String MapDoc := do
     let n ← a.getObjValAs? String "name"
     (← getList a "policies").mapM fun p => do
       pure (n, ← p.getObjValAs? String "root", ← Policy.fromJson p)
+  let languagePolicies ← (← getList j "contexts").mapM fun c => do
+    let n ← c.getObjValAs? String "name"
+    (← getList c "policies").mapM fun p => do
+      pure (n, ← p.getObjValAs? String "root", ← Policy.fromJson p)
   let routeEqns ← (← getList j "routeEquations").mapM fun e => do
     pure (← e.getObjValAs? (List String) "lhs", ← e.getObjValAs? (List String) "rhs")
   pure { valueTypes, contexts, arrows, published, included, events := events.flatten,
          lifecycles := lifecycles.flatten, asynchronous, policies := policies.flatten,
-         routeEqns }
+         languagePolicies := languagePolicies.flatten, routeEqns }
 
 /-! ## Finite states and homomorphisms -/
 

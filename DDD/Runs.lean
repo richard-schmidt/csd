@@ -25,7 +25,10 @@ With some steps fair, inevitability is decided on the finite space: `stuck`
 removes, round by round, the states reachable from `x` where `p` fails and from
 which a fair step leaves the set; when nothing remains, every fair run from `x`
 reaches `p` (`inevitably_of_stuck`). The states that a fair run avoiding `p`
-visits again and again form such a set. A state where `p` fails and no fair step
+visits again and again form such a set. `stuckOf` computes the rounds once for all
+the states of a list, with the fair successors of each state listed once: when no
+state that remains is reachable from `x`, every fair run from `x` reaches `p`
+(`inevitably_of_stuckOf`). A state where `p` fails and no fair step
 leaves is a counter-example, the run that stays there (`not_inevitably_of_stays`);
 a run that stays at a state from some time on is fair when no fair step leaves
 that state (`Run.fair_of_stays`).
@@ -289,6 +292,77 @@ theorem inevitably_of_stuck {X : StateSpace} {step fair : X.S → X.S → Bool}
   have := recurs_mem_stuck hstep hr0 hfair hnot k y hy
   rw [h] at this
   exact absurd this (Finset.notMem_empty y)
+
+/-- Rounds of removal on a list of states, each with a list of its fair
+successors, at most `k`, stopping when a round removes none: a round keeps the
+states whose successors all remain. -/
+def stuckRounds {X : StateSpace} : ℕ → List (X.S × List X.S) → List (X.S × List X.S)
+  | 0, s => s
+  | k + 1, s =>
+      let t := s.filter fun q => q.2.all fun z => s.any fun q' => decide (q'.1 = z)
+      if t.length = s.length then t else stuckRounds k t
+
+/-- The states where `p` fails from which, after the rounds of removal, no fair
+step leaves the set, computed once for all the states of a list. -/
+def stuckOf {X : StateSpace} (states : List X.S) (fair : X.S → X.S → Bool) (p : X.S → Bool) :
+    List X.S :=
+  (stuckRounds states.length
+    ((states.filter fun y => !p y).map fun y => (y, states.filter (fair y)))).map (·.1)
+
+/-- The states that a fair run visits again and again remain in every round when
+they are in the list it starts from, with fair successors only. -/
+theorem recurs_mem_stuckRounds {X : StateSpace} {step fair : X.S → X.S → Bool}
+    {r : Run step} (hfair : r.Fair fair) :
+    ∀ k (s : List (X.S × List X.S)), (∀ q ∈ s, ∀ z ∈ q.2, fair q.1 z = true) →
+      (∀ y, r.Recurs y → ∃ q ∈ s, q.1 = y) →
+      ∀ y, r.Recurs y → ∃ q ∈ stuckRounds k s, q.1 = y
+  | 0, _, _, hs => hs
+  | k + 1, s, hf, hs => by
+      let t := s.filter fun q => q.2.all fun z => s.any fun q' => decide (q'.1 = z)
+      have hft : ∀ q ∈ t, ∀ z ∈ q.2, fair q.1 z = true := fun q hq =>
+        hf q (List.mem_of_mem_filter hq)
+      have ht : ∀ y, r.Recurs y → ∃ q ∈ t, q.1 = y := by
+        intro y hy
+        obtain ⟨q, hq, rfl⟩ := hs y hy
+        refine ⟨q, ?_, rfl⟩
+        simp only [t, List.mem_filter, List.all_eq_true, List.any_eq_true, decide_eq_true_eq]
+        exact ⟨hq, fun z hz => hs z (hfair.recurs (hf q hq z hz) hy)⟩
+      simp only [stuckRounds]
+      split
+      · exact ht
+      · exact recurs_mem_stuckRounds hfair k t hft ht
+
+/-- The check of inevitability from a list of all the states: when no state of
+`stuckOf` is reachable from `x`, every fair run from `x` reaches `p`. -/
+theorem inevitably_of_stuckOf {X : StateSpace} {step fair : X.S → X.S → Bool}
+    (hstep : ∀ x y, step x y = true → X.le x y = true) {p : X.S → Bool} {states : List X.S}
+    (hall : ∀ y, y ∈ states) {x : X.S} (h : ∀ y ∈ stuckOf states fair p, X.le x y = false) :
+    Inevitably step fair p x := by
+  intro r hr0 hfair
+  by_contra hne
+  have hnot : ∀ n, p (r.state n) = false := fun n => by
+    by_contra hn
+    exact hne ⟨n, by simpa using hn⟩
+  obtain ⟨y, hy⟩ := r.exists_recurs
+  have hmem : y ∈ stuckOf states fair p := by
+    obtain ⟨q, hq, rfl⟩ := recurs_mem_stuckRounds hfair states.length
+      ((states.filter fun y => !p y).map fun y => (y, states.filter (fair y)))
+      (fun q hq z hz => by
+        simp only [List.mem_map, List.mem_filter] at hq
+        obtain ⟨y, -, rfl⟩ := hq
+        exact (List.mem_filter.mp hz).2)
+      (fun z hz => by
+        obtain ⟨n, hn⟩ := hz.exists
+        refine ⟨(z, states.filter (fair z)), ?_, rfl⟩
+        simp only [List.mem_map, List.mem_filter, hall, true_and, Bool.not_eq_true']
+        exact ⟨z, by rw [← hn]; exact hnot n, rfl⟩) y hy
+    exact List.mem_map.mpr ⟨q, hq, rfl⟩
+  obtain ⟨n, hn⟩ := hy.exists
+  have hle : X.le x y = true := by
+    rw [← hr0, ← hn]
+    exact r.le_state hstep (Nat.zero_le n)
+  rw [h y hmem] at hle
+  exact Bool.noConfusion hle
 
 /-- A state where `p` fails and from which no fair step leaves: the run that stays
 there is fair and never reaches `p`. -/

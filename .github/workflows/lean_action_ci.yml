@@ -24,7 +24,7 @@ jobs:
         run: |
           lake env lean --run cli/CsdExport.lean
           git diff --exit-code julia/data/workspace.json cli/test/broken-map.json
-          git diff --exit-code cli/test/example-map.json
+          git diff --exit-code cli/test/example-map.json cli/test/whole-map.json
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.10'

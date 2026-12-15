@@ -1,13 +1,14 @@
-"""Checks the output of csd-check on the broken context map, the example map and the
-example certificate.
+"""Checks the output of csd-check on the broken context map, the example map, the
+map with policies over the whole map and the example certificate.
 
     python3 cli/test/check_report.py [csd-check]
 
 The default executable is .lake/build/bin/csd-check. broken-map.json is
-DDD.Examples.Problems.brokenMap and example-map.json is DDD.Examples.Exchange.map,
-both written by cli/CsdExport.lean; the expected results below are those the
-#guard tests and theorems of DDD/Examples/Problems.lean and
-DDD/Examples/Exchange.lean state for them. The script exits with 0 when every
+DDD.Examples.Problems.brokenMap, example-map.json is DDD.Examples.Exchange.map
+and whole-map.json is DDD.Examples.Shippers.map, all written by
+cli/CsdExport.lean; the expected results below are those the #guard tests and
+theorems of DDD/Examples/Problems.lean, DDD/Examples/Exchange.lean and
+DDD/Examples/Shippers.lean state for them. The script exits with 0 when every
 expectation holds and 1 otherwise.
 """
 
@@ -54,6 +55,14 @@ EXPECTED_BEHAVIOUR = [
     ("ordersPL_payments", "the arrow ordersPL_payments, which glues asynchronously, goes out "
      "of a published language into a consumer")]
 EXPECTED_MAP = (False, ["cycle", "routeEquation", "routeEquation"])
+# The policies of OrdersPL over the whole map: three hold, one fails, with the
+# state of the four lifecycles from which it fails.
+WHOLE_OK = ["the policy notifiedPaid of Order in OrdersPL holds over the whole map",
+            "the policy shippersAgree of Order in OrdersPL holds over the whole map",
+            "the policy paidNotified of Order in OrdersPL holds over the whole map"]
+WHOLE_FAILED = "the policy bothShipped of Order in OrdersPL holds over the whole map"
+WHOLE_STATE = {"Orders": "paid", "Shipping": "shipped", "EagerShipping": "absent",
+               "Notifications": "notified"}
 
 
 def summary(entries):
@@ -113,6 +122,28 @@ def main(argv):
     for _, claim in EXPECTED_BEHAVIOUR:
         if "ok     " + claim not in r.stdout:
             errors.append(f"example map, text output: no line for {claim}")
+
+    whole_map = os.path.join(HERE, "whole-map.json")
+    r = subprocess.run([exe, "--json", whole_map], capture_output=True, text=True)
+    report = json.loads(r.stdout)
+    if r.returncode != 1 or report.get("failed") != 1:
+        errors.append(f"whole map: exit code {r.returncode}, {report.get('failed')} failed, "
+                      "expected 1")
+    claims = [(e["name"], b["claim"], b["ok"]) for e in report["contexts"] + report["arrows"]
+              for b in e.get("behaviour", [])]
+    if [c for c in claims if not c[2]] != [("OrdersPL", WHOLE_FAILED, False)]:
+        errors.append(f"whole map: failed claims {[c for c in claims if not c[2]]}")
+    if not all(("OrdersPL", c, True) in claims for c in WHOLE_OK):
+        errors.append("whole map: a policy over the whole map is not reported to hold")
+    problems = [p for e in report["contexts"] if e["name"] == "OrdersPL" for p in e["problems"]]
+    if ([(p["kind"], p.get("policy"), p.get("state")) for p in problems]
+            != [("policyFails", "bothShipped", WHOLE_STATE)]):
+        errors.append(f"whole map: problems of OrdersPL {problems}")
+    r = subprocess.run([exe, whole_map], capture_output=True, text=True)
+    if ("FAILED " + WHOLE_FAILED not in r.stdout
+            or "Orders paid, Shipping shipped, EagerShipping absent, Notifications notified"
+            not in r.stdout):
+        errors.append("whole map, text output: the failing policy or its state is not reported")
 
     r = subprocess.run([exe, "--json", certificate], capture_output=True, text=True)
     report = json.loads(r.stdout)

@@ -29,11 +29,11 @@ export FORMAT, READABLE, DDDSchema, read_schema, write_schema, Translation, read
   read_type, write_type, read_types, read_lit, conv, apply_lit
 
 """The format written, and the formats read: version 2 extends version 1;
-versions 3 and 4, which the Lean side writes, add to context map documents arrows
+versions 3 to 5, which the Lean side writes, add to context map documents arrows
 that include their source, then lifecycles, asynchronous arrows and policies,
-which this side neither writes nor reads."""
+then policies of published languages, which this side neither writes nor reads."""
 const FORMAT = "csd-ddd/2"
-const READABLE = ("csd-ddd/1", FORMAT, "csd-ddd/3", "csd-ddd/4")
+const READABLE = ("csd-ddd/1", FORMAT, "csd-ddd/3", "csd-ddd/4", "csd-ddd/5")
 
 # ---------------------------------------------------------------------------
 # Schemas

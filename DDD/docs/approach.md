@@ -975,17 +975,17 @@ keeps keys, the restriction of a state that passes the key check passes it
 ### The exchange format
 
 `DDD/Json.lean` writes the deep data as JSON with the format identifier
-`csd-ddd/4` and reads versions 1 to 3 as well, which it extends: schemas, with
+`csd-ddd/5` and reads versions 1 to 4 as well, which it extends: schemas, with
 generators named `Entity.name`; translations; context maps (`MapDoc`), with
-contexts with the event types they publish and the lifecycles of their roots,
-named arrows, kernel flags, the arrows marked as publishing, including or gluing
+contexts with the event types they publish, the lifecycles of their roots and,
+for a published language, its policies over the whole map, named arrows, kernel flags, the arrows marked as publishing, including or gluing
 asynchronously, with their policies, and route equations; finite states, with
 literal values (`Lit`: integers, text and booleans); and homomorphisms. Version 2
 adds translations that convert, the publishing mark, event types, and the claims
 `keysKept`, `agreement`, `conformance`, `normalForm`, `eventType` and
 `occurrence`; version 3 the arrows that include their source; version 4
 lifecycles, with their steps, fair or not, and the event types they emit,
-asynchronous gluing and policies. Descriptions, an
+asynchronous gluing and policies; version 5 the policies of published languages. Descriptions, an
 optional `doc` on contexts, arrows, event types, value types and fields and the
 `entityDocs` of a schema, are for the people and programs that read a model; the
 readers ignore them. Reading back what was written gives the same data
@@ -1090,6 +1090,11 @@ are reported with them, each with its context or its arrow:
 - each policy holds on the states of one aggregate, the owner's lifecycle alone
   or glued with a consumer's, and so for every family of aggregates
   (`Policy.holds_family`, `Policy.inevitably_family`);
+- each policy of a published language on an entity type holds on the states of
+  one aggregate of the whole map: the families of stages of the lifecycles
+  linked to the owner's, directly or through other published languages, that
+  agree along every arrow (`MapDoc.wholeSpace`, the lax limit of
+  `DDD/MapSpace.lean`);
 - each arrow marked as asynchronous goes out of a published language into a
   consumer.
 
@@ -1097,7 +1102,10 @@ They are not conditions of `MapDoc.check`: a document whose claims about
 behaviour fail is still a context map. The example map declares the lifecycles,
 fair steps and policies of `Examples/OrderLifecycle.lean` and
 `Examples/Liveness.lean`, and its claims about behaviour hold in the kernel
-(`Exchange.map_behaviour`).
+(`Exchange.map_behaviour`). `Examples/Shippers.lean` declares policies of a
+published language read by two shippers, one of which publishes in turn: three
+hold over the whole map and one fails, reported with the state of the four
+lifecycles from which it fails.
 
 A document that passes all of them (`MapDoc.check`) is a context map on its
 contexts (`MapDoc.contextMap`), with its declared route equations and kernels;
@@ -1136,9 +1144,10 @@ claim or condition is followed by the messages of its problems.
   with names declared twice (`duplicateContext`, `duplicateArrow`);
 - a map with the other problems of lifecycles, stage maps and policies.
 
-`csd-export` writes that map and the example map to `cli/test/broken-map.json`
-and `cli/test/example-map.json`, and CI checks the output of `csd-check --json`
-on them with `cli/test/check_report.py`.
+`csd-export` writes that map, the example map and the map of
+`Examples/Shippers.lean` to `cli/test/broken-map.json`,
+`cli/test/example-map.json` and `cli/test/whole-map.json`, and CI checks the
+output of `csd-check --json` on them with `cli/test/check_report.py`.
 
 ### The Julia side
 
@@ -1512,7 +1521,8 @@ are outside the library.*
 | `Behaviour.lean` | `StateSpace`, `GeneratedBy`, `le_iff_of_generatedBy`, `StateMap`, `Formula`, `holds_mono`, `holds_not_not`, `ex_le_iff`, `le_all_iff`, `comma`, `pullback`, `Follows`, `Explains`, `comma_restorable`, `comma_fst_follows`, `pullback_fst_follows`, `pull_always`, `comma.settles`, the Beck–Chevalley theorems, `Entities`, `StateSpace.pi`, `holds_every_members`, `holds_every_alive`, `holds_not_not_every_members`, `holds_not_not_every_alive`, `StateSpace.sub` |
 | `Lifecycle.lean` | `presence`, `Lifecycle`, `Reads`, `byPresence`, `present`, `present_view`, `present_eq_of_agree`, `present_le_of_size_le`, `occurrence_present`, `asyncState`, `syncState`, `occurrences` |
 | `Steps.lean` | `reachSet`, `StateSpace.ofSteps`, `reachSet_fix`, `ofSteps_le_iff`, `ofSteps_step_le` |
-| `Runs.lean` | `Run`, `Run.Fair`, `Inevitably`, `inevitably_of_not_not`, `not_not_iff_inevitably`, `stuck`, `inevitably_of_stuck`, `not_inevitably_of_stays`, `Run.fair_of_stays`, `comma.step`, `Delay`, `Delay.state`, `StateSpace.pi.step`, `Run.proj_fair`, `inevitably_proj`, `inevitably_pi` |
+| `Runs.lean` | `Run`, `Run.Fair`, `Inevitably`, `inevitably_of_not_not`, `not_not_iff_inevitably`, `stuck`, `inevitably_of_stuck`, `stuckOf`, `inevitably_of_stuckOf`, `not_inevitably_of_stays`, `Run.fair_of_stays`, `comma.step`, `Delay`, `Delay.state`, `StateSpace.pi.step`, `Run.proj_fair`, `inevitably_proj`, `inevitably_pi` |
+| `MapSpace.lean` | `MapDiagram`, `MapDiagram.space`, `proj`, `lift`, `proj_lift`, `lift_unique`, `toComma`, `toPullback`, `MapDiagram.step`, `MapDiagram.pair`, `step_comma`, `step_pullback`, `Formula.along`, `Formula.holds_along`, `MapDiagram.star`, `toComma_follows`, `toPullback_follows`, `owner_follows` |
 | `KripkeJoyal.lean` | `Truth`, `Truth.himp`, `le_himp_iff`, `Truth.comap`, `Domain`, `Truth.any`, `Truth.every`, `any_le_iff`, `le_every_iff`, `StateSpace.Stage`, `Truth.pull`, `ex_le_iff`, `le_all_iff`, `Formula.interp`, `holds_interp`, `kripkeJoyal` |
 | `Beth.lean` | `Node`, `Run.Through`, `Run.prefix`, `Barred`, `barTopology`, `barTopology_fair_mono`, `holds_sheafify`, `isSheaf_iff_closed`, `LocalFormula`, `beth`, `sheafInterp`, `beth_iff_sheafInterp`, `isSheaf_sheafInterp`, `beth_always_of_holds`, `beth_always_root` |
 | `ContextMap.lean` | `ContextMap`, `J`, `diagram` to the categories with conversions, `coherent_of_check`, `Lax`, `nonInterference`, `Publishes`, `valid_empty`, `kernelGluing`, `isPushout_kernel` |
@@ -1534,11 +1544,11 @@ are outside the library.*
 | `LitInterp.lean` | `TypeList.Fits`, `convLit_fits`, `applyLit_basic`, `litInterp`, `applyLit_litInterp`, `applyLit_eq_of_vPathEq`, `fits_of_normalize` |
 | `VData.lean` | `FinState.evalV`, `evalV_vmor`, `vrestrict`, `vrestrict_check`, `vrestrictIso` |
 | `LitData.lean` | `FinState.mapVals`, `fit`, `evalLit`, `vrestrictLit`, `mapVals_vrestrict`, `IsVRestriction`, `isVRestriction_vrestrictLit`, `Agrees`, `agrees_of_vrestrictLit_eq`, `ConformsTo`, `conformsTo_of_hom` |
-| `Json.lean` | the exchange format `csd-ddd/4` |
+| `Json.lean` | the exchange format `csd-ddd/5` |
 | `Certificate.lean` | `Schema.isoOfPerm`, `Gluing.isPushout_of_perm`, claims, `checkClaim_sound` |
 | `Problems.lean` | `Schema.problems`, `problems_eq_nil_iff`, `Translation.problems`, `Translation.vproblems`, their sentences |
 | `Report.lean` | problems as JSON, `Certificate.explain`, `Certificate.report`, `MapDoc.certificate` |
-| `Policies.lean` | `Stages`, `Stages.lifecycle`, `Resolved`, `stageImage`, `stageMap?`, `followWitness`, `follows_of_followWitness`, `Glued`, `Space`, `Policy.check`, `Policy.holds_of_check`, `Policy.inevitably_of_check`, `Policy.holds_family`, `Policy.inevitably_family`, `MapDoc.behaviour` |
+| `Policies.lean` | `Stages`, `Stages.lifecycle`, `Resolved`, `stageImage`, `stageMap?`, `followWitness`, `follows_of_followWitness`, `Glued`, `Link`, `Space`, `PolicyFormula.eval_eq`, `Policy.check`, `Policy.holds_of_check`, `Policy.inevitably_of_check`, `Policy.holds_family`, `Policy.inevitably_family`, `MapDoc.wholeSpace`, `MapDoc.behaviour` |
 | `MapCheck.lean` | the conditions on a document (`checkNames`, `checkKernels`, `checkPublished`, `checkAcyclic`, `checkRoutes`), `MapDoc.check`, `MapDoc.contextMap`, `nonInterference`, `publishes`, `MapDoc.report` |
 | `Examples/Catalog.lean` | a free schema with a cycle; CatalogPL |
 | `Examples/Orders.lean` | an acyclic schema with two equations; OrdersPL and a failing one |
@@ -1550,6 +1560,8 @@ are outside the library.*
 | `Examples/Behaviour.lean` | an order, its published language, a shipper that waits for the payment and one that ships on placement, each glued to the order asynchronously and synchronously; `n` orders from one; two orders that claim one item |
 | `Examples/OrderLifecycle.lean` | the lifecycle of an order of Orders, the invoices of Payments, OrdersPL between them; the policy over `OrderPlaced` in both gluings for any number of orders; the data states of `Events.lean` as an asynchronous and a synchronous state |
 | `Examples/Liveness.lean` | the order and its invoice with their steps; delivery and a timeout as fair steps; settlement and consistency inevitable, settlement not without the timeout; the invoice inevitable under full fairness from the policy of `OrderLifecycle.lean`; `n` orders from one; "paid or cancelled" forced in Beth semantics while neither side is |
+| `Examples/WholeMap.lean` | an order read by several consumers: two asynchronous shippers safe together, the policy of one gluing said the same on the whole map; two synchronous consumers on different branches that stop the owner, and glued asynchronously do not |
+| `Examples/Shippers.lean` | the toy model of csd-editor with a second shipper and a chain through ShippingPL to Notifications; policies of OrdersPL over the whole map, one failing with its state |
 | `Examples/Closure.lean` | two lists of products and variants merged by their keys, a merge that fails on two names, a list with a product twice, the terminal state |
 | `Examples/Routes.lean` | a declared diamond accepted by the check, and a refuted one; the same as documents |
 | `Examples/Structure.lean` | a value object with references, a nested aggregate, intermediate entity types with the keys `{owner}` and `{owner, item}`, a subtype, states that keep and break each key, and a broken variant |

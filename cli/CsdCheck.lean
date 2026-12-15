@@ -20,8 +20,9 @@ it includes (`DDD.MapDoc.fullSchema`). A document that passes all of them is a c
 (`DDD.MapDoc.behaviour`): its lifecycles reach their stages, the stages of owners
 and consumers go monotonically to the published stages, each consumer follows its
 published language, and each policy holds, checked on the states of one aggregate
-(`DDD.Policy.check`). The literals of the states of a certificate are read in
-normal form.
+(`DDD.Policy.check`): of a lifecycle, of a gluing, or, for a policy of a published
+language, of the whole map (`DDD.MapDoc.wholeSpace`). The literals of the states
+of a certificate are read in normal form.
 
 The executable `csd-check` (`lakefile.toml`) is this program compiled to native
 code, with the modules it imports. Each claim is checked by its checker

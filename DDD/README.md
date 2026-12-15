@@ -452,6 +452,10 @@ DDD/
   Runs.lean          runs of a step relation, strong fairness, inevitability,
                      its check on a finite space, delays, liveness per
                      aggregate
+  MapSpace.lean      the diagram of the parts of a whole map, its lax limit,
+                     restrictions to arrows, steps by synchronous groups,
+                     transport of formulas, published languages with several
+                     consumers
   KripkeJoyal.lean   truth values of the presheaves on a preorder, the
                      interpretation of formulas by the operations of the
                      topos, the Kripke–Joyal theorem for Formula.holds
@@ -479,28 +483,30 @@ DDD/
                      along translations that convert
   LitData.lean       finite states of literals in the literal interpretation,
                      restriction, agreement and conformance on literals
-  Json.lean          the exchange format csd-ddd/4
+  Json.lean          the exchange format csd-ddd/5
   Includes.lean      arrows that include their source: the full schema of a
                      context
   Certificate.lean   certificates, their checks and soundness
   Problems.lean      the failures of the checks of schemas and translations
   Report.lean        reports of certificates, the claims of a context map
                      document
-  Policies.lean      lifecycles, stage maps, gluings and policies of a context
-                     map document, their checks per aggregate
+  Policies.lean      lifecycles, stage maps, gluings, the whole map and
+                     policies of a context map document, their checks per
+                     aggregate
   MapCheck.lean      the conditions on a context map document, the context map
                      of a document that passes, its report
   Examples/          Values, Literals, Catalog, Orders, Payments, Shipping,
                      Integration, Gluing, Routes, Structure, Conversions,
                      Exchange, Merge, Sigma, Closure, Open, Events, NormalForm,
-                     Problems, Includes, Behaviour, OrderLifecycle, Liveness
+                     Problems, Includes, Behaviour, OrderLifecycle, Liveness,
+                     WholeMap, Shippers
   docs/              approach.md, its figures, and figures.py, which draws them
 cli/                 csd-check, a native executable (lake exe csd-check), and
                      csd-export, run with lake env lean --run;
                      android-test.md and measure_check.py, a test run of
                      csd-check on Android under Termux; test/, the example
-                     map, the broken map and the check of the reports of
-                     csd-check
+                     map, the broken map, the map with policies over the
+                     whole map and the check of the reports of csd-check
 julia/               Catlab side: src/CsdDDD.jl, run.jl, test/, data/, out/
 ```
 
@@ -1201,6 +1207,49 @@ reached; and on a consumer arrow, the published stage each stage of the consumer
 reads as, with a view table proposed when its stages do not go to published
 ones: on the toy model, the proposal is the table written for each shipper.
 
+Next step 22 is complete on the Lean side, with no `sorry`; csd-editor remains.
+`MapSpace.lean`: a diagram of parts and of arrows, each with the owner's and the
+consumer's maps to a published state space and whether it glues asynchronously
+(`MapDiagram`); its space, the families of states that agree along every arrow,
+is the limit, lax along the asynchronous arrows (`lift`, `proj_lift`,
+`lift_unique`); it restricts to the comma or the pullback of each arrow
+(`toComma`, `toPullback`); a step moves one group of parts glued synchronously
+(`MapDiagram.step`). A diagram of one arrow has the space and the steps of that
+gluing (`MapDiagram.pair`, `toComma_ofComma`, `ofComma_toComma`, `step_comma`,
+`step_pullback`). A formula read along a restriction that follows says the same
+as the formula (`Formula.holds_along`). For a published language with its owner
+and consumers (`MapDiagram.star`), the restriction to a consumer follows when
+every other consumer glued synchronously follows (`toComma_follows`,
+`toPullback_follows`), and the projection to the owner when every synchronous one
+does (`owner_follows`). `Examples/WholeMap.lean`: no shipper of an order ships one
+that the other, both asynchronous, has seen cancelled (`shippers_safe`), a policy
+that no gluing of one shipper states; the restriction to one shipper follows, so
+the policy of that gluing says the same on the whole map (`shippers_async_safe`);
+two synchronous consumers that follow different branches of the published stages
+stop the owner where neither pair does (`syncBranches_not_done`,
+`syncBranches_owner_not_follows`), and glued asynchronously they do not
+(`asyncBranches_owner_follows`, `asyncBranches_done`). The format `csd-ddd/5`
+carries policies of a published language on an entity type, under `policies` of
+its context. `Policies.lean` builds the states of one aggregate of the whole map:
+the lifecycles linked to the owner's lifecycle, directly or through other
+published languages, at most one per context and 4096 families of stages
+(`MapDoc.wholeSpace`), with the arrows between them as a diagram of
+`MapSpace.lean` (`Link.space`); its policies are checked there, with the
+soundness of item 21. The checks compute on a list of all the states of a space
+(`Space.complete`): the order of a lifecycle is read in a table computed once
+(`Stages.space_le`), the values of a formula at all states at once
+(`PolicyFormula.eval_eq`), and inevitability by one fixpoint for all states, the
+fair successors of each listed once (`stuckOf`, `inevitably_of_stuckOf`).
+`Examples/Shippers.lean`: the toy model of csd-editor with a second shipper and a
+chain through ShippingPL to Notifications; of its policies of OrdersPL on `Order`,
+three hold over the whole map, among them one along the chain and one liveness
+policy, and one fails, reported with the state of the four lifecycles from which
+it fails. `csd-export` writes it to `cli/test/whole-map.json`, `check_report.py`
+checks the report, and `csd-check` answers in 0.4 s. On this map without the
+stage `pendingCancelled`, the checks without the tables, the evaluation at all
+states and the single fixpoint took 49 s, and take 0.4 s with them, with the same
+report.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
@@ -1746,6 +1795,53 @@ Done when the example map carries the lifecycle, the fair steps and the policies
 of `Examples/OrderLifecycle.lean` and `Examples/Liveness.lean`, `csd-check`
 reports them, and a consumer that does not follow is reported.
 
+### 22. Behaviour over the whole map
+
+The gluings of item 18 join an owner and one consumer. A published language read
+by several consumers, and consumers that publish in turn, form a diagram of state
+spaces: the parts, one lifecycle per context linked to an entity type, and for
+each arrow out of a published language into a consumer, the owner's map and the
+consumer's map to the published stages. The states of one aggregate of the whole
+map are the families of stages, one per part, whose view along each arrow is at
+or behind the publication when the arrow glues asynchronously, and equal to it
+when it glues synchronously: the limit of the diagram, lax along the asynchronous
+arrows. Its restriction to one arrow is the comma or the pullback of item 18,
+and a diagram of one arrow has the space of that gluing. A step of the whole map
+is a step of one group of parts glued synchronously, which move together, the
+others standing still; for one arrow these are the steps of `comma.step` and
+`pullback.step`.
+
+A policy over a pair and the same policy over the whole map differ where the
+whole map narrows the pair. Safety carries over: a condition that holds from a
+state of the pair on holds from every state of the whole map above it
+(`Formula.pull_always_le`). Where the restriction follows, every formula of the
+propositional language says the same in the whole map as in the pair. For a
+published language with its owner and consumers, the restriction to one consumer
+follows when every other consumer glued synchronously follows, so asynchronous
+consumers never narrow each other. Otherwise the whole map can stop the owner
+where no pair does: two synchronous consumers that each follow a different branch
+of the published stages.
+
+A policy of a published language names one of its entity types and states a
+condition across the parts linked to it: "no shipper ships an order that another
+shipper has seen cancelled", or along a chain, "a customer is notified only of
+shipments of paid orders" through Orders, OrdersPL, Shipping, ShippingPL and
+Notifications, two contexts that no arrow glues directly. The parts are the
+lifecycles connected to the owner's root through publishing and consuming arrows,
+at most one per context, so that conditions name parts by context as in item 21.
+
+Done when a module defines the diagram, its space with the projections and the
+restrictions to arrows, and its steps, and proves the universal property of the
+lax limit, the space of a diagram of one arrow, the transport of formulas along a
+restriction that follows and the condition for a published language with several
+consumers; an example shows two synchronous consumers that narrow the owner and
+two asynchronous ones that do not, with formulas checked with `decide`; the
+format, `csd-ddd/5`, carries policies of published languages, and `csd-check`
+checks them on the states of one aggregate of the whole map, on a map with two
+consumers of a published language and a chain, including a failing policy
+reported with its state across the parts; and csd-editor edits these policies and
+draws the states of the whole map.
+
 ### Conditional
 
 - Names as indices instead of strings in the checkers, with a lemma relating
@@ -1813,7 +1909,7 @@ item 16 uses value-object identity and records; item 17 uses items 12, 13
 and 16. Item 18 uses none of the others; item 19 uses item 18, the finite
 states of phase 4 and the event types of item 16; item 20 uses item 18, and its
 example item 19; item 21 uses items 19 and 20 and the format and checker of
-items 7 and 8.
+items 7 and 8; item 22 uses items 18, 20 and 21.
 
 ## Decisions
 
@@ -2475,3 +2571,29 @@ Next step 21:
 - csd-editor writes steps, conditions, formulas and claims each as one line of
   text, with `→` and the words of the conditions. A model written in CML keeps
   its lifecycles in its document: Context Mapper has no form for them.
+
+Next step 22:
+
+- The parts of the whole map are lifecycles, not published languages: the
+  published stages are the targets of the maps along the arrows, as in item 18.
+  A part is a lifecycle linked to the owner's lifecycle on an entity type
+  through arrows out of published languages; at most one per context, so that
+  conditions name parts by context as in item 21. A second lifecycle of the same
+  context is a problem, not a second part.
+- The states are the families of stages that agree along every arrow, built by
+  enumeration and bounded: more than 4096 families of stages is a problem. The
+  space is the lax limit of `MapSpace.lean`, whose universal property is proved
+  for any diagram; the checker builds it for the diagram of the document.
+- A step moves one group of parts glued synchronously, connected through
+  synchronous arrows; a fair step moves the group by fair steps. For one arrow
+  these are the steps of item 20 (`step_comma`, `step_pullback`).
+- A policy of a published language names an entity type of the language; it is
+  written on the published language, the context that both sides read.
+- The checks compute on a list of all the states, proved complete: the formulas
+  at all states at once, and inevitability by a fixpoint computed once for all
+  states, whose remaining states no state where the condition holds may reach.
+  For a lifecycle or a gluing the claims and the reports are those of item 21.
+  The check of liveness stays sound and not complete.
+- The format is `csd-ddd/5`: a checker of version 4 would pass a document without
+  checking the policies of its published languages, instead of refusing it. The
+  Julia side reads version 5 and ignores the new keys.
