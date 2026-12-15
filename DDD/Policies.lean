@@ -416,6 +416,11 @@ variable (sp : Space)
 def describe (x : sp.X.S) : String :=
   ", ".intercalate (sp.parts.map fun c => s!"{c.1} {(c.2.2 x).getD "absent"}")
 
+/-- A state, for the reports as data: from the context of each part to its stage,
+`absent` when it has none. -/
+def stateJson (x : sp.X.S) : Json :=
+  Json.mkObj (sp.parts.map fun c => (c.1, Json.str ((c.2.2 x).getD "absent")))
+
 end Space
 
 /-! ## Conditions and formulas -/
@@ -539,23 +544,25 @@ theorem inevitably_family {p : StatePred} (hc : pol.claim = .inevitably p)
 
 variable (sp pol)
 
-/-- Why the check of a policy fails: a state from which the condition holds and
-the formula does not, which there is when `□ when → φ` fails at some state; or a
+/-- Why the check of a policy fails, with the states as data (`state`, and
+`states` for a liveness policy): a state from which the condition holds and the
+formula does not, which there is when `□ when → φ` fails at some state; or a
 state where the condition holds and the states among which fair runs may stay
 without reaching the claim. -/
-def failure : Option String :=
+def failure : Option (String × List (String × Json)) :=
   match pol.claim with
   | .holds φ => (sp.states.find? fun x =>
         (Formula.always (pol.when.eval sp)).holds x && !(φ.formula sp).holds x).map fun x =>
-      s!"the policy {pol.name} does not hold from the state {sp.describe x}, where its \
-        condition holds from then on"
+      (s!"the policy {pol.name} does not hold from the state {sp.describe x}, where its \
+        condition holds from then on", [("state", sp.stateJson x)])
   | .inevitably p => (sp.states.find? fun x => pol.when.eval sp x &&
         !decide (stuck sp.X sp.fair (p.eval sp) x (Fintype.card sp.X.S) = ∅)).map fun x =>
       let rest := sp.states.filter fun y =>
         decide (y ∈ stuck sp.X sp.fair (p.eval sp) x (Fintype.card sp.X.S))
-      s!"the policy {pol.name} is not shown to be inevitable from the state {sp.describe x}: \
+      (s!"the policy {pol.name} is not shown to be inevitable from the state {sp.describe x}: \
         fair runs may stay among the states {"; ".intercalate (rest.map sp.describe)}, \
-        where it does not hold"
+        where it does not hold",
+        [("state", sp.stateJson x), ("states", Json.arr (rest.map sp.stateJson).toArray)])
 
 end Policy
 
@@ -687,8 +694,8 @@ def policyClaim (describe : String) (context arrow : Option String)
   | .ok sp => match pol.problems sp with
     | [] => match pol.failure sp with
       | none => { context, arrow, describe, ok := pol.check sp, problems := [] }
-      | some m => { context, arrow, describe, ok := false
-                    problems := [problemJson "policyFails" loc m] }
+      | some (m, fs) => { context, arrow, describe, ok := false
+                          problems := [problemJson "policyFails" (loc ++ fs) m] }
     | ms => { context, arrow, describe, ok := false
               problems := ms.map (problemJson "policyCondition" loc) }
 
@@ -732,7 +739,8 @@ def behaviour : List BehaviourClaim :=
         let ps := match M.stageMapProblems a e p r, stageMap? M.valueTypes a.2.2.2 e p r with
           | [], some g => match followWitness p r g with
             | some (b, q) => [problemJson "notFollowing"
-                [("arrow", .str a.1), ("entity", .str e), ("root", .str r.root)]
+                [("arrow", .str a.1), ("entity", .str e), ("root", .str r.root),
+                  ("stage", .str (r.stageText b)), ("published", .str (p.stageText q))]
                 s!"{a.2.2.1} does not follow {a.2.1} on {e}: from the stage {r.stageText b} of \
                   {r.root}, the published stage {p.stageText q} is reachable, and no stage of \
                   {r.root} reachable from {r.stageText b} reads as it"]
