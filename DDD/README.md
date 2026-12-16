@@ -1291,6 +1291,20 @@ is the step added, as an operation of a proposal. A proposal to csd-editor's own
 model declares the lifecycle of Proposal in EditorApi and in Server, the steps
 that `server.py` writes; all 64 claims hold with it.
 
+csd-editor 0c505bf runs the check of code on a second target, ygo-ct, a
+TypeScript application with its model in the editor. The extractor reads
+TypeScript: imports of `./x.js` and `./x` are of `x.ts`, declarations of types
+are symbols, and properties of types are not writes. A context holds what it
+includes through a chain of arrows that include, as in its full schema
+(`MapDoc.includedOf`), so a use of what it includes through another needs no
+arrow of its own. On ygo-ct the check gives 15 disagreements: 2 uses that the
+model lacks, 7 uses around a published language that is a part of its owner's
+module (bindings take whole files), 3 uses between the views of contexts, and 3
+writes of a state computed at run time read as creations. With each step of the
+lifecycles of Target and Suggestion removed in turn, the check of writes finds
+the 3 steps from absent and none of the 15 others: Target's updates set a status
+taken from the request, and Suggestion's status is computed, not written.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
