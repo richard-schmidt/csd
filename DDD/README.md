@@ -1305,6 +1305,20 @@ lifecycles of Target and Suggestion removed in turn, the check of writes finds
 the 3 steps from absent and none of the 15 others: Target's updates set a status
 taken from the request, and Suggestion's status is computed, not written.
 
+csd-editor c3cae7e binds symbols to any element: an import of a symbol bound to
+an element is a use of that element, so a published language that is a part of
+its owner's module is bound to the types and services of that part. A write of a
+stage carries the type of its object where the code states it (a constructor,
+`this` and `self` in a class, the annotation of a variable, a parameter or a
+return type, `as` and `satisfies`), and a write of a type bound to an entity type
+is checked against the lifecycles of that root from the code of any context. On
+ygo-ct the check gives 12 disagreements: the uses around a published language
+that remain name what a context takes outside the language (the ban of a card,
+the card information of YGOPRODeck, two views), and Target's update to built is
+an update over a stage not known, no longer a creation. With each step removed
+in turn, the check of writes finds 2 of the 18; removing every step into built
+from a stage is found as `step:Targets.status:?->built`.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
