@@ -1259,6 +1259,19 @@ states where a failing claim fails to step through. It builds these states as
 `whole-map.json`, glued as it is, all synchronously, and with one arrow
 synchronous. Its tests, CI and deploy use `csd-check` from ae538fd.
 
+csd-editor 38fae52 gives the trace of a state: a shortest run from the initial
+state to it and, when a policy fails from it, a run on that shows the failure;
+for a claim of inevitability, a lasso into the states among which fair runs may
+stay. csd-editor 1eac8a1 imports lifecycles from Context Mapper: an enum marked
+`aggregateLifecycle` gives the stages of the root of its aggregate, the
+attribute of the root that holds it gives the stage attribute, and the state
+transitions of operations (`write [A -> B]`) and of the delegating steps of
+flows give the steps, with the events they publish or emit when these are event
+types of a published language with a reference to the root. The `.cml` source
+holds the steps of these lifecycles; fairness and policies stay in the editor
+and are kept across imports. Of the 55 examples of Context Mapper, six declare
+lifecycles; each imports with its steps, five or eight.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
@@ -1910,7 +1923,7 @@ Dependencies: item 3 uses the composite translations of item 1; phase 5 uses
 the gluing along a kernel and the finite states of phase 4; item 6 uses the
 covering theorem of item 3 and the machines of phase 5; item 7 uses the
 certificates of phase 4, and item 8 the certificates and the executable of
-item 7. Items 1 to 21 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
+item 7. Items 1 to 22 are done. Item 12 uses items 10 and 11; item 13 uses the list of value types of item 10; item 14 uses
 the keys of item 11 and the conversions of item 13; item 15 uses items 13 and
 14, so that the closure is proved once, on attributed states, and carried to
 states with conversions by their equivalence;
