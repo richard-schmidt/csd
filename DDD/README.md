@@ -1270,7 +1270,8 @@ flows give the steps, with the events they publish or emit when these are event
 types of a published language with a reference to the root. The `.cml` source
 holds the steps of these lifecycles; fairness and policies stay in the editor
 and are kept across imports. Of the 55 examples of Context Mapper, six declare
-lifecycles; each imports with its steps, five or eight.
+lifecycles; each imports with its steps, five or eight. Both commits run on the
+A52 since 2026-12-16.
 
 ## Next steps
 
