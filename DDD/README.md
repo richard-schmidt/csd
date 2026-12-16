@@ -1275,6 +1275,22 @@ the operations `value_type` and `remove_value_type` to proposals, so that an
 agent proposes an enumeration, an attribute of it and a lifecycle with its
 values as stages together. The three commits run on the A52 since 2026-12-16.
 
+csd-editor fc1d6f9 carries lifecycles into contracts and into the check of
+code. The contract of a published language states the lifecycle it declares of
+an entity type, by an attribute, as the annotation `x-csd-lifecycle` of its
+definition; the JSON of messages does not change, and the convention stays
+csd-json/1. `csd_contracts.py transitions` checks observed changes against it:
+the stage after is reachable from the stage before, or one step away with
+`--exact`. The tests of csd-editor check each change of an entity that the
+answers of its API show. The check of code reads the writes of stage attributes
+by literals, in Python and JavaScript: a creation is a step from absent, an
+update in Python a step from each stage that the tests around it leave possible,
+any other update a step from some stage. A write that is not a step of a
+lifecycle of the context of its file is a disagreement, whose fix of the model
+is the step added, as an operation of a proposal. A proposal to csd-editor's own
+model declares the lifecycle of Proposal in EditorApi and in Server, the steps
+that `server.py` writes; all 64 claims hold with it.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
