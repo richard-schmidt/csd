@@ -1340,6 +1340,16 @@ context with their descriptions, edited in place, and their names in the other
 contexts along relationships, and the words that two contexts declare without a
 chain of relationships between the declarations; it downloads as Markdown.
 
+csd-editor 937ac23 reads and writes the names and takers of steps
+(`pay: placed → paid by Customer`), names a step imported from Context Mapper
+after its operation or flow command, and finds a step by `define` as
+`Order.pay`. Each kind of problem of `csd-check` and of disagreement of the
+check of code carries a line on why it matters, in plain words. The page of a
+relationship names the patterns of domain-driven design it follows, read off
+the model: published language, shared kernel, open host service, conformist or
+anti-corruption layer. Its example is `exampleMap`, with descriptions and named
+steps.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
