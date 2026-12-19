@@ -1319,6 +1319,19 @@ an update over a stage not known, no longer a creation. With each step removed
 in turn, the check of writes finds 2 of the 18; removing every step into built
 from a stage is found as `step:Targets.status:?->built`.
 
+csd-editor 720324d gives the page two ways in, describing a business and
+understanding a codebase, and states the model in the words of a business: an
+arrow is a relationship, a policy a guarantee, and an arrow glued
+asynchronously one that follows asynchronously; the format, `csd-check`, the
+text forms and the MCP operations keep their names. The page of the map lists
+the contexts in overview, each with its concepts, the published languages it
+owns and their readers, and what it depends on and through what, and answers
+whether one entity type may refer to another (`ask.js` `mayUse`); search starts
+with what a whole name is (`ask.js` `define`). A glossary lists the terms of each
+context with their descriptions, edited in place, and their names in the other
+contexts along relationships, and the words that two contexts declare without a
+chain of relationships between the declarations; it downloads as Markdown.
+
 ## Next steps
 
 In order. Each item states what it defines and proves, and when it is done.
