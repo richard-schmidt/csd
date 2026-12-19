@@ -5,7 +5,8 @@ import DDD.Examples.Shippers
 /-!
 `csd-export`: writes the example workspace for the Julia side, and the context
 map documents of `DDD.Examples.Problems.brokenMap`, `DDD.Examples.Exchange.map`
-and `DDD.Examples.Shippers.map` for the test of `csd-check`.
+(with its descriptions and the names of its steps, `exampleMap`) and
+`DDD.Examples.Shippers.map` for the test of `csd-check`.
 
     lake env lean --run cli/CsdExport.lean [workspace] [broken-map] [example-map] [whole-map]
 
@@ -22,7 +23,7 @@ def main (args : List String) : IO UInt32 := do
   IO.println s!"csd-export: wrote {workspace}"
   IO.FS.writeFile broken (DDD.Examples.Problems.brokenMap.toJson.pretty ++ "\n")
   IO.println s!"csd-export: wrote {broken}"
-  IO.FS.writeFile exampleMap (DDD.Examples.Exchange.map.toJson.pretty ++ "\n")
+  IO.FS.writeFile exampleMap (DDD.Examples.Exchange.exampleMap.pretty ++ "\n")
   IO.println s!"csd-export: wrote {exampleMap}"
   IO.FS.writeFile wholeMap (DDD.Examples.Shippers.map.toJson.pretty ++ "\n")
   IO.println s!"csd-export: wrote {wholeMap}"

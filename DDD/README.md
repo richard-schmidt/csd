@@ -1016,6 +1016,14 @@ translations and the list of value types. csd-editor cbdbd76 (on `main` since
 that the real `csd-check` gives a map with a description on every object the
 report of the same map without them; it is phase 1 of the design of models as
 the reference of the architecture of software (`MCP.md` in csd-editor).
+A step of a lifecycle carries two more notes that the readers ignore: `name`, the
+verb of the step, and `by`, who takes it. The exported example map
+(`Exchange.exampleMap`, `cli/test/example-map.json`) describes each context,
+entity type, arrow, event type and value type and the fields whose names do not
+say it all, names each step of its lifecycles and who takes it, and reads as
+`map` (`MapDoc.fromJson exampleMap`). It declares the four value types its
+schemas use (`mapTypes`); the workspace keeps the whole list of value types,
+which the conversions and the samples use.
 
 Arrows that include their source (format `csd-ddd/3`, `Includes.lean`): an arrow
 marked `includes` gives its target the declarations of its source, which the

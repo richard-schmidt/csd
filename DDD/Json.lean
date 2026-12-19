@@ -53,7 +53,9 @@ checking them.
   and whose values are the stages, or absent for a lifecycle by presence, whose
   one stage is `present`; `steps` (`from`, a stage, or `null` for an entity
   created at `to`; `to`; `fair`, false when absent; `emits`, the names of the
-  event types the step emits); and `policies` over the stages of the root.
+  event types the step emits; and two notes that the readers ignore, `name`, the
+  verb of the step, and `by`, who takes it); and `policies` over the stages of the
+  root.
 - A policy (`Policy`): `name`; `when`, a condition (`StatePred`), true when
   absent; and either `holds`, a formula (`PolicyFormula`), or `inevitably`, a
   condition. The policies of an arrow and those of a published language also

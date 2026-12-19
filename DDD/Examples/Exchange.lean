@@ -18,8 +18,10 @@ outside the kernel (`created_clash`), which the Julia side qualifies with the
 context names before gluing. `cli/CsdExport.lean` writes it to
 `julia/data/workspace.json`.
 
-The map declares its value types (`valueTypes`, the list `Conversions.types`
-with its tables and record). The workspace also carries three samples: the
+The map declares the value types its schemas use (`mapTypes`); in the workspace
+it declares the list `Conversions.types` with its tables and record (`valueTypes`),
+which the conversions and the samples use. The workspace also carries three
+samples: the
 schema `deliveries` with a value type of each kind and a finite state whose
 literals are written in other forms than their normal forms, the schema `sales`
 of `Structure.lean` with value objects, keys and a subtype, and a state that
@@ -51,6 +53,12 @@ their published language asynchronously, with the policies of those modules
 `map` passes its claims and the conditions on the map (`map_check`, in the
 kernel), so it is a context map on its contexts (`documentMap`), and each context
 embeds into its lax integration (`document_nonInterference`).
+
+`exampleMap`, the example map as `cli/CsdExport.lean` writes it to
+`cli/test/example-map.json`, is `map` with its notes: a description of each context,
+entity type, event type, value type and arrow and of some fields, and the name of
+each step with who takes it (`place` by the customer, `cancel` by a timeout). The
+readers ignore the notes, so it reads as `map`.
 
 `conversions` lists paths of conversions and literals in normal form; the Julia
 side applies the conversions and claims the results, which Lean checks with
@@ -93,8 +101,18 @@ def arrows : List (String × String × String × Translation) :=
    ("customers_orders", "Customers", "Orders", translation Arrow.customers_orders),
    ("customers_shipping", "Customers", "Shipping", translation Arrow.customers_shipping)]
 
-/-- The value types of the example map and of the samples. -/
+/-- The value types of the workspace and of the samples. -/
 def valueTypes : TypeList := Conversions.types
+
+/-- The value types of the example map: those its schemas use, the first four of
+`valueTypes`, without its tables and record. -/
+def mapTypes : TypeList where
+  decls := [("OrderStatus", .enum ["placed", "paid", "shipped", "cancelled"]),
+    ("PaymentMethod", .enum ["card", "invoice", "transfer"]),
+    ("DeliveryStatus", .enum ["scheduled", "dispatched", "delivered"]),
+    ("Money", .over .decimal)]
+
+#guard mapTypes.decls == valueTypes.decls.take 4
 
 /-- The event type of a placed order, over the published language of Orders: the
 order, its customer, and the instant. -/
@@ -146,7 +164,7 @@ lifecycles of an order and of an invoice, and Payments glues with Orders on thei
 published language asynchronously, with the policies `ordersPaymentsPolicies`
 on the order. -/
 def map : MapDoc where
-  valueTypes := valueTypes
+  valueTypes := mapTypes
   contexts := contexts.map fun c => (contextName c, schema c, kernel c)
   arrows := arrows
   published := ["catalogPL_catalog", "ordersPL_orders"]
@@ -201,7 +219,7 @@ def deliveriesState : FinState LitK where
 /-- The document for the Julia side. -/
 def workspace : Json := Json.mkObj [
   ("format", .str formatVersion), ("kind", .str "workspace"),
-  ("map", map.toJson),
+  ("map", ({ map with valueTypes := valueTypes } : MapDoc).toJson),
   ("expectations", Json.arr #[Json.mkObj [("kernel", .str "Customers"),
     ("fullyFaithful", toJson [true, true])]]),
   ("scenarios", Json.arr #[Json.mkObj [("name", .str "deliveryAddress"),
@@ -314,6 +332,192 @@ def plainMap : String :=
   | .ok a, .ok b => decide (a = b) && a.contexts.length == 2 && a.events.length == 1 &&
       a.published == ["publish"] && a.valueTypes.tables.length == 1
   | _, _ => false
+
+/-! ## The example map with its notes
+
+The notes of a map document are what its readers ignore: the descriptions, and on a
+step of a lifecycle its `name`, a verb, and `by`, who takes the step. `annotate`
+writes them into the document; `exampleMap`, the document that `csd-export` writes
+for the example map, is `map` with the notes `exampleNotes`, and reads as `map`. -/
+
+/-- Notes of a map document, by the names of the elements they go to. -/
+structure Notes where
+  /-- Descriptions of contexts. -/
+  contexts : List (String × String) := []
+  /-- Descriptions of entity types, by context and entity type. -/
+  entities : List ((String × String) × String) := []
+  /-- Descriptions of references and attributes, by context and `Entity.field`. -/
+  fields : List ((String × String) × String) := []
+  /-- Descriptions of arrows. -/
+  arrows : List (String × String) := []
+  /-- Descriptions of event types, by context and event type. -/
+  events : List ((String × String) × String) := []
+  /-- Descriptions of the fields of event types, by context, event type and field. -/
+  eventFields : List ((String × String × String) × String) := []
+  /-- Descriptions of the entries of the list of value types. -/
+  valueTypes : List (String × String) := []
+  /-- The name of a step and who takes it, by context, root, source stage (`none`
+  from absent) and target stage. -/
+  steps : List ((String × String × Option String × String) × (String × String)) := []
+
+/-- The string at `k` of an object, empty when it has none. -/
+private def strAt (j : Json) (k : String) : String := (j.getObjValAs? String k).toOption.getD ""
+
+/-- `j` with the description `d`, when there is one. -/
+private def withDoc (d : Option String) (j : Json) : Json :=
+  match d with
+  | some s => j.setObjVal! "doc" (.str s)
+  | none => j
+
+/-- `j` with `f` applied to each element of its array at `k`. -/
+private def mapAt (k : String) (f : Json → Json) (j : Json) : Json :=
+  match j.getObjVal? k with
+  | .ok (.arr a) => j.setObjVal! k (.arr (a.map f))
+  | _ => j
+
+/-- A context of a map document with its notes. -/
+def Notes.context (n : Notes) (c : Json) : Json :=
+  let name := strAt c "name"
+  let field (f : Json) := withDoc (n.fields.lookup (name, strAt f "name")) f
+  let docs := n.entities.filterMap fun ((ctx, e), d) =>
+    if ctx == name then some (e, Json.str d) else none
+  let schema := (c.getObjVal? "schema").toOption.getD (Json.mkObj [])
+  let schema := mapAt "attributes" field (mapAt "references" field schema)
+  let schema := if docs.isEmpty then schema else schema.setObjVal! "entityDocs" (Json.mkObj docs)
+  let event (ev : Json) :=
+    let e := strAt ev "name"
+    let field (f : Json) := withDoc (n.eventFields.lookup (name, e, strAt f "name")) f
+    withDoc (n.events.lookup (name, e)) (mapAt "attributes" field (mapAt "references" field ev))
+  let lifecycle (lc : Json) :=
+    let root := strAt lc "root"
+    lc |> mapAt "steps" fun st =>
+      let source := (st.getObjValAs? String "from").toOption
+      match n.steps.lookup (name, root, source, strAt st "to") with
+      | some (verb, who) => (st.setObjVal! "name" (.str verb)).setObjVal! "by" (.str who)
+      | none => st
+  withDoc (n.contexts.lookup name) (c.setObjVal! "schema" schema)
+    |> mapAt "events" event |> mapAt "lifecycles" lifecycle
+
+/-- A map document with the notes `n`. -/
+def Notes.annotate (n : Notes) (j : Json) : Json :=
+  j |> mapAt "contexts" n.context
+    |> mapAt "arrows" (fun a => withDoc (n.arrows.lookup (strAt a "name")) a)
+    |> mapAt "valueTypes" (fun d => withDoc (n.valueTypes.lookup (strAt d "name")) d)
+
+/-- The notes of the example map: a description of each context, entity type, event
+type, value type and arrow, and of the fields whose names do not say it all; the
+name of each step of the lifecycles and who takes it. -/
+def exampleNotes : Notes where
+  contexts := [
+    ("CatalogPL", "What Catalog publishes: the products on sale and the variants that can be " ++
+      "ordered."),
+    ("OrdersPL", "What Orders publishes: placed orders, who placed them, and the event of a " ++
+      "placed order."),
+    ("Customers", "The customers of the shop and their addresses, shared by Orders and Shipping."),
+    ("Catalog", "The products on sale, their categories, variants and pictures."),
+    ("Orders", "The orders of customers, their lines, and how far each has gone: placed, paid, " ++
+      "shipped or cancelled."),
+    ("Payments", "The invoices of placed orders, the payments made against them, and refunds."),
+    ("Shipping", "The shipments of ordered items to customers, and the carriers that deliver " ++
+      "them.")]
+  entities := [
+    (("CatalogPL", "Product"), "Something the shop sells."),
+    (("CatalogPL", "Variant"), "A version of a product that can be ordered, with its price."),
+    (("OrdersPL", "Customer"), "Someone who places orders."),
+    (("OrdersPL", "Address"), "A postal address."),
+    (("OrdersPL", "Order"), "A request of a customer for products, once placed."),
+    (("Customers", "Customer"), "Someone who buys from the shop."),
+    (("Customers", "Address"), "A postal address."),
+    (("Catalog", "Category"), "A group of products, possibly within a larger group."),
+    (("Catalog", "Product"), "Something the shop sells."),
+    (("Catalog", "Variant"), "A version of a product that can be ordered: a size, a colour."),
+    (("Catalog", "Image"), "A picture of a product."),
+    (("Orders", "Customer"), "Someone who places orders."),
+    (("Orders", "Address"), "A postal address."),
+    (("Orders", "Order"), "A request of a customer for products, from its placement to its " ++
+      "shipping or cancellation."),
+    (("Orders", "OrderLine"), "One product of an order, with its quantity and price."),
+    (("Orders", "Product"), "What a line orders: a variant of the catalog."),
+    (("Payments", "Payer"), "The customer who pays an invoice."),
+    (("Payments", "Address"), "A postal address."),
+    (("Payments", "Invoice"), "What a payer owes for an order."),
+    (("Payments", "InvoiceLine"), "One line of an invoice."),
+    (("Payments", "Payment"), "Money received against an invoice."),
+    (("Payments", "Refund"), "Money paid back on a payment."),
+    (("Shipping", "Customer"), "Someone who receives shipments."),
+    (("Shipping", "Address"), "A postal address."),
+    (("Shipping", "Shipment"), "A parcel sent to a customer for an order."),
+    (("Shipping", "Item"), "One product in a shipment."),
+    (("Shipping", "Carrier"), "A company that delivers shipments.")]
+  fields := [
+    (("CatalogPL", "Variant.sku"), "The stock-keeping unit."),
+    (("Catalog", "Category.parent"), "The larger group it belongs to."),
+    (("Catalog", "Variant.sku"), "The stock-keeping unit."),
+    (("Catalog", "Image.primary"), "Whether it is the main picture of its product."),
+    (("OrdersPL", "Order.billTo"), "Where the invoice goes: the address of the customer."),
+    (("OrdersPL", "Order.shipTo"), "Where the parcel goes."),
+    (("OrdersPL", "Order.placedOn"), "The day it was placed."),
+    (("Orders", "Order.billTo"), "Where the invoice goes: the address of the customer."),
+    (("Orders", "Order.shipTo"), "Where the parcel goes."),
+    (("Orders", "Order.placedAt"), "When it was placed."),
+    (("Orders", "Order.status"), "How far it has gone."),
+    (("Orders", "OrderLine.unitPrice"), "The price of one unit when the order was placed."),
+    (("Orders", "Product.listPrice"), "The price in the catalog."),
+    (("Payments", "Invoice.orderId"), "The order it bills."),
+    (("Payments", "Payment.method"), "How it was paid."),
+    (("Shipping", "Shipment.trackingCode"), "The number by which the carrier tracks it."),
+    (("Shipping", "Shipment.signatureRequired"), "Whether the customer signs on delivery."),
+    (("Shipping", "Item.declaredValue"), "The value declared to customs and insurers.")]
+  arrows := [
+    ("catalogPL_catalog", "Catalog publishes its products and their variants."),
+    ("catalogPL_orders", "Orders reads the catalog: what it calls a product is a variant of the " ++
+      "catalog, priced at its list price."),
+    ("ordersPL_orders", "Orders publishes its placed orders; the day of placement is the date " ++
+      "of the instant it was placed."),
+    ("ordersPL_payments", "Payments bills placed orders: an order is an invoice, its customer " ++
+      "the payer. Payments follows Orders asynchronously."),
+    ("customers_orders", "Orders uses the customers of the shared kernel."),
+    ("customers_shipping", "Shipping uses the customers of the shared kernel.")]
+  events := [(("OrdersPL", "OrderPlaced"), "A customer placed an order.")]
+  eventFields := [(("OrdersPL", "OrderPlaced", "order"), "The order placed."),
+    (("OrdersPL", "OrderPlaced", "customer"), "Who placed it."),
+    (("OrdersPL", "OrderPlaced", "at"), "When.")]
+  valueTypes := [("OrderStatus", "How far an order has gone."),
+    ("PaymentMethod", "How a payment is made."),
+    ("DeliveryStatus", "How far a delivery has gone."),
+    ("Money", "An amount of money.")]
+  steps := [
+    (("Orders", "Order", none, "placed"), ("place", "Customer")),
+    (("Orders", "Order", some "placed", "paid"), ("pay", "Customer")),
+    (("Orders", "Order", some "paid", "shipped"), ("ship", "Warehouse")),
+    (("Orders", "Order", some "placed", "cancelled"), ("cancel", "Timeout")),
+    (("Payments", "Invoice", none, "present"), ("issue", "Payments"))]
+
+/-- The example map as `csd-export` writes it: `map` with its notes. -/
+def exampleMap : Json := exampleNotes.annotate map.toJson
+
+#guard match MapDoc.fromJson exampleMap with
+  | .ok m => decide (m = map)
+  | .error _ => false
+
+/-- The number of times `p` occurs in `s`. -/
+private def occurrences (s p : String) : Nat := (s.splitOn p).length - 1
+
+/-- The number of descriptions of entity types in a map document. -/
+private def entityDocCount (j : Json) : Nat :=
+  match j.getObjVal? "contexts" with
+  | .ok (.arr cs) => cs.foldl (init := 0) fun n c =>
+      match c.getObjVal? "schema" >>= (·.getObjVal? "entityDocs") with
+      | .ok (.obj kvs) => n + kvs.size
+      | _ => n
+  | _ => 0
+
+-- Every note goes to an element of the map.
+#guard occurrences exampleMap.compress "\"doc\":" ==
+  exampleNotes.contexts.length + exampleNotes.fields.length + exampleNotes.arrows.length +
+    exampleNotes.events.length + exampleNotes.eventFields.length + exampleNotes.valueTypes.length
+#guard entityDocCount exampleMap == exampleNotes.entities.length
+#guard occurrences exampleMap.compress "\"by\":" == exampleNotes.steps.length
 
 /-- A finite state of the Customers kernel: two customers at one address. -/
 def customersState : FinState LitK where

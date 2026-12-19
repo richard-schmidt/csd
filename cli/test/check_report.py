@@ -5,8 +5,9 @@ map with policies over the whole map and the example certificate.
 
 The default executable is .lake/build/bin/csd-check. broken-map.json is
 DDD.Examples.Problems.brokenMap, example-map.json is DDD.Examples.Exchange.map
-and whole-map.json is DDD.Examples.Shippers.map, all written by
-cli/CsdExport.lean; the expected results below are those the #guard tests and
+with its notes (DDD.Examples.Exchange.exampleMap) and whole-map.json is
+DDD.Examples.Shippers.map, all written by cli/CsdExport.lean; the expected
+results below are those the #guard tests and
 theorems of DDD/Examples/Problems.lean, DDD/Examples/Exchange.lean and
 DDD/Examples/Shippers.lean state for them. The script exits with 0 when every
 expectation holds and 1 otherwise.
